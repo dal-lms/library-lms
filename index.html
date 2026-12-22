@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>University Library Management System — Live Production App</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="./config.js" onerror="window.LMS_CONFIG=window.LMS_CONFIG||{}"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: { extend: { colors: { navy: { 950:'#091929', 900:'#0f2942', 800:'#163859', 700:'#1e4a73', 50:'#f2f6fa' }, gold: { 500:'#c59b27', 100:'#fbf4de' } }, fontFamily: { sans: ['Inter', 'Noto Sans Khmer', 'sans-serif'] } } }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', 'Noto Sans Khmer', sans-serif; background: #f4f6f9; color: #1e293b; }
+    .kh { font-family: 'Noto Sans Khmer', 'Inter', sans-serif; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <div id="toast" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm"></div>
+  <div id="modal-root" class="fixed inset-0 z-50 hidden items-center justify-center bg-navy-950/60 p-4">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 bg-navy-900 text-white flex justify-between items-center">
+        <h3 id="modal-title" class="font-semibold text-sm">Modal</h3>
+        <button onclick="closeModal()" class="text-white/80 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div id="modal-body" class="p-5 overflow-y-auto text-sm flex-1"></div>
+    </div>
+  </div>
+  <div id="app" class="flex-1 flex flex-col"></div>
+
+<script>
+// =========================================================================
+// REAL SUPABASE CLIENT INITIALIZATION
+// =========================================================================
+const CFG_KEY = 'lms_supabase_cfg';
+let sb = null;
+let state = {
+  page: 'home', // home, catalogue, announcements, digital, login, register, admin, member
+  adminTab: 'books', // books, members, borrow, return, fines, announcements, audit, settings
+  user: null,
+  profile: null,
+  member: null,
+  settings: { library_name_en: 'Central Academic Library', institution_name_en: 'Phnom Penh University', opening_hours: 'Mon–Fri: 7:30 AM – 8:00 PM', currency: 'USD', khr_rate: 4050 },
+  books: [], copies: [], announcements: [], digital: [], members: [], loans: [], fines: [], audit: [],
+  q: ''
+};
+
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
+function toast(msg, type = 'success') {
+  const cls = type === 'error' ? 'bg-red-700' : type === 'info' ? 'bg-navy-900' : 'bg-emerald-700';
+  const el = document.createElement('div');
+  el.className = `${cls} text-white px-4 py-2.5 rounded-lg shadow-lg text-xs font-medium`;
+  el.textContent = msg;
+  document.getElementById('toast').appendChild(el);
+  setTimeout(() => el.remove(), 4500);
+}
+function openModal(title, html) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-body').innerHTML = html;
+  const r = document.getElementById('modal-root'); r.classList.remove('hidden'); r.classList.add('flex');
+}
+function closeModal() { const r = document.getElementById('modal-root'); r.classList.add('hidden'); r.classList.remove('flex'); }
+function money(usd) {
+  const n = Number(usd || 0);
+  return state.settings.currency === 'KHR' ? Math.round(n * Number(state.settings.khr_rate || 4050)).toLocaleString() + ' ៛' : '$' + n.toFixed(2);
+}
+
+function getCfg() {
+  if (window.LMS_CONFIG && window.LMS_CONFIG.SUPABASE_URL && !window.LMS_CONFIG.SUPABASE_URL.includes('YOUR_PROJECT_ID')) {
+    return window.LMS_CONFIG;
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(CFG_KEY) || 'null');
+    if (saved && saved.SUPABASE_URL && saved.SUPABASE_ANON_KEY) return saved;
+  } catch (e) {}
+  return null;
+}
+
+async function init() {
+  const cfg = getCfg();
+  if (!cfg) { renderSetupScreen(); return; }
+  sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) await loadUserSession(session.user);
+  sb.auth.onAuthStateChange(async (_evt, session) => {
+    if (session) await loadUserSession(session.user);
+    else { state.user = null; state.profile = null; state.member = null; }
+    await refreshPublicData();
+    render();
+  });
+  await refreshPublicData();
+  render();
+}
+
+async function loadUserSession(user) {
+  state.user = user;
+  const { data: p } = await sb.from('profiles').select('*').eq('id', user.id).single();
+  state.profile = p || { role: 'Member', full_name: user.email };
+  const { data: m } = await sb.from('members').select('*').eq('user_id', user.id).maybeSingle();
+  state.member = m || null;
+  if (isStaff()) await refreshStaffData();
+  else await refreshMemberData();
+}
+
+function isStaff() { return state.profile && (state.profile.role === 'Super Administrator' || state.profile.role === 'Librarian'); }
+function isAdmin() { return state.profile && state.profile.role === 'Super Administrator'; }
+
+async function refreshPublicData() {
+  const [s, b, c, a, d] = await Promise.all([
+    sb.from('settings').select('*').eq('id', 1).maybeSingle(),
+    sb.from('books').select('*').eq('archived', false).order('created_at', { ascending: false }),
+    sb.from('book_copies').select('*'),
+    sb.from('announcements').select('*').order('published_date', { ascending: false }),
+    sb.from('digital_resources').select('*').order('created_at', { ascending: false })
+  ]);
+  if (s.data) state.settings = s.data;
+  state.books = b.data || [];
+  state.copies = c.data || [];
+  state.announcements = a.data || [];
+  state.digital = d.data || [];
+}
+
+async function refreshStaffData() {
+  const [m, l, f, au] = await Promise.all([
+    sb.from('members').select('*').order('created_at', { ascending: false }),
+    sb.from('borrowing_transactions').select('*').order('created_at', { ascending: false }),
+    sb.from('fines').select('*').order('created_at', { ascending: false }),
+    isAdmin() ? sb.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(50) : Promise.resolve({ data: [] })
+  ]);
+  state.members = m.data || [];
+  state.loans = l.data || [];
+  state.fines = f.data || [];
+  state.audit = au.data || [];
+}
+
+async function refreshMemberData() {
+  if (!state.member) return;
+  const [l, f] = await Promise.all([
+    sb.from('borrowing_transactions').select('*').eq('member_id', state.member.id).order('created_at', { ascending: false }),
+    sb.from('fines').select('*').eq('member_id', state.member.id).order('created_at', { ascending: false })
+  ]);
+  state.loans = l.data || [];
+  state.fines = f.data || [];
+}
+
+// =========================================================================
+// SETUP SCREEN (if config.js not yet configured)
+// =========================================================================
+function renderSetupScreen() {
+  document.getElementById('app').innerHTML = `
+    <div class="min-h-screen flex items-center justify-center p-4 bg-navy-900">
+      <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-8 space-y-5">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-gold-500 text-navy-950 font-extrabold text-xl flex items-center justify-center">L</div>
+          <div><h1 class="text-xl font-bold text-navy-900">Connect Your Live Database</h1><p class="text-xs text-slate-500">Free Supabase PostgreSQL Backend Setup</p></div>
+        </div>
+        <p class="text-xs text-slate-600 leading-relaxed">This is the <strong>production</strong> web app. Enter your free Supabase Project URL and Anon Public Key (see <code>DEPLOYMENT_GUIDE.md</code>) to connect to your live shared database and authentication server.</p>
+        <form onsubmit="saveSupabaseCfg(event)" class="space-y-3 text-sm">
+          <div><label class="block text-xs font-semibold mb-1">Supabase Project URL</label><input name="url" required placeholder="https://xxxxxxxx.supabase.co" class="w-full px-3 py-2 border rounded-lg" /></div>
+          <div><label class="block text-xs font-semibold mb-1">Supabase Anon Public Key</label><input name="key" required placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." class="w-full px-3 py-2 border rounded-lg" /></div>
+          <button type="submit" class="w-full py-2.5 rounded-lg bg-navy-900 text-white font-bold hover:bg-navy-800">Connect & Launch LMS</button>
+        </form>
+        <p class="text-[11px] text-slate-400">Tip: For public visitors, paste these two values into <code>config.js</code> before uploading to Netlify, GitHub Pages, or Cloudflare Pages so visitors connect automatically.</p>
+      </div>
+    </div>`;
+}
+function saveSupabaseCfg(e) {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const cfg = { SUPABASE_URL: fd.get('url').trim(), SUPABASE_ANON_KEY: fd.get('key').trim() };
+  localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+  location.reload();
+}
+
+// =========================================================================
+// RENDER VIEWS
+// =========================================================================
+function render() {
+  const nav = `
+    <header class="bg-navy-900 text-white shadow sticky top-0 z-30">
+      <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+        <button onclick="state.page='home'; render();" class="flex items-center gap-2.5 text-left">
+          <div class="w-9 h-9 rounded-lg bg-gold-500 text-navy-950 font-extrabold flex items-center justify-center">L</div>
+          <div class="hidden sm:block"><div class="text-sm font-bold leading-tight">${esc(state.settings.library_name_en)}</div><div class="text-[11px] text-slate-300">${esc(state.settings.institution_name_en)}</div></div>
+        </button>
+        <nav class="flex items-center gap-1 text-xs font-medium overflow-x-auto">
+          <button onclick="state.page='home'; render();" class="px-2.5 py-1.5 rounded hover:bg-white/10 ${state.page==='home'?'bg-white/15':''}">Home</button>
+          <button onclick="state.page='catalogue'; render();" class="px-2.5 py-1.5 rounded hover:bg-white/10 ${state.page==='catalogue'?'bg-white/15':''}">Catalogue</button>
+          <button onclick="state.page='digital'; render();" class="px-2.5 py-1.5 rounded hover:bg-white/10 ${state.page==='digital'?'bg-white/15':''}">Digital</button>
+          <button onclick="state.page='announcements'; render();" class="px-2.5 py-1.5 rounded hover:bg-white/10 ${state.page==='announcements'?'bg-white/15':''}">Notices</button>
+          ${state.user ? (isStaff() ? `<button onclick="state.page='admin'; render();" class="px-3 py-1.5 rounded bg-gold-500 text-navy-950 font-bold">Admin Panel</button>` : `<button onclick="state.page='member'; render();" class="px-3 py-1.5 rounded bg-gold-500 text-navy-950 font-bold">My Account</button>`) : ''}
+        </nav>
+        <div class="flex items-center gap-2 shrink-0">
+          ${state.user ? `<button onclick="sb.auth.signOut()" class="px-3 py-1.5 rounded bg-white/10 hover:bg-white/20 text-xs font-semibold">Sign Out</button>` : `<button onclick="state.page='register'; render();" class="hidden sm:inline px-3 py-1.5 rounded border border-gold-500 text-gold-100 text-xs font-semibold">Register</button><button onclick="state.page='login'; render();" class="px-3.5 py-1.5 rounded bg-gold-500 text-navy-950 text-xs font-bold">Sign In</button>`}
+        </div>
+      </div>
+    </header>`;
+
+  let main = '';
+  if (state.page === 'home') main = renderHome();
+  else if (state.page === 'catalogue') main = renderCatalogue();
+  else if (state.page === 'digital') main = renderDigital();
+  else if (state.page === 'announcements') main = renderAnnouncements();
+  else if (state.page === 'login') main = renderLogin();
+  else if (state.page === 'register') main = renderRegister();
+  else if (state.page === 'member') main = renderMember();
+  else if (state.page === 'admin') main = renderAdmin();
+
+  document.getElementById('app').innerHTML = `${nav}<main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6">${main}</main><footer class="bg-navy-950 text-slate-400 text-xs text-center py-4 mt-8">&copy; 2026 ${esc(state.settings.institution_name_en)} &bull; Powered by live PostgreSQL &amp; Row-Level Security</footer>`;
+  if (window.lucide) lucide.createIcons();
+}
+
+function renderHome() {
+  const avail = state.copies.filter(c => c.status === 'Available').length;
+  return `
+    <div class="bg-navy-900 text-white rounded-2xl p-8 sm:p-12 shadow-lg mb-8">
+      <span class="text-xs text-gold-100 font-medium">${esc(state.settings.opening_hours)}</span>
+      <h1 class="text-3xl sm:text-4xl font-extrabold mt-2 max-w-2xl">Academic Knowledge, Live Online</h1>
+      <p class="text-slate-300 mt-3 max-w-xl text-sm">Browse real-time book availability across our bilingual Khmer &amp; English collections.</p>
+      <form onsubmit="event.preventDefault(); state.q=this.q.value; state.page='catalogue'; render();" class="mt-6 flex flex-col sm:flex-row gap-2 max-w-xl">
+        <input name="q" placeholder="Search title, author, ISBN..." class="flex-1 px-4 py-2.5 rounded-lg text-slate-900 text-sm" />
+        <button class="px-6 py-2.5 rounded-lg bg-gold-500 text-navy-950 font-bold text-sm">Search</button>
+      </form>
+      <div class="flex flex-wrap gap-6 mt-6 text-xs text-slate-200">
+        <div><strong class="text-white text-lg">${state.books.length}</strong> Titles</div>
+        <div><strong class="text-white text-lg">${state.copies.length}</strong> Physical Copies</div>
+        <div><strong class="text-emerald-300 text-lg">${avail}</strong> Available Now</div>
+      </div>
+    </div>
+    <h2 class="text-lg font-bold text-navy-900 mb-3">Latest Catalogue Additions</h2>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      ${state.books.slice(0, 8).map(b => renderBookCard(b)).join('') || '<p class="text-slate-500 text-sm col-span-4">No books yet. Sign in as Super Admin to add books.</p>'}
+    </div>`;
+}
+
+function renderBookCard(b) {
+  const copies = state.copies.filter(c => c.book_id === b.id);
+  const avail = copies.filter(c => c.status === 'Available').length;
+  return `<div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between">
+    <div>
+      <div class="flex justify-between text-[11px] mb-1"><span class="bg-navy-50 text-navy-800 px-2 py-0.5 rounded font-medium">${esc(b.category)}</span><span class="font-semibold ${avail>0?'text-emerald-700':'text-red-600'}">${avail}/${copies.length} avail</span></div>
+      <div class="font-bold text-slate-900 text-sm mt-1">${esc(b.title)}</div>
+      ${b.title_kh ? `<div class="text-xs text-slate-600 kh">${esc(b.title_kh)}</div>` : ''}
+      <div class="text-xs text-slate-500 mt-1">${esc(b.author)} &bull; ${esc(b.pub_year)}</div>
+      <div class="text-[11px] text-slate-400 mt-2">ISBN: ${esc(b.isbn)} &bull; ${esc(b.shelf_location)}</div>
+    </div>
+  </div>`;
+}
+
+function renderCatalogue() {
+  const q = state.q.toLowerCase();
+  const list = q ? state.books.filter(b => [b.title, b.title_kh, b.author, b.isbn, b.category].join(' ').toLowerCase().includes(q)) : state.books;
+  return `
+    <div class="flex flex-wrap gap-3 items-center justify-between mb-4">
+      <h1 class="text-2xl font-bold text-navy-900">Public Book Catalogue</h1>
+      <input value="${esc(state.q)}" oninput="state.q=this.value; render();" placeholder="Filter books..." class="px-3 py-2 border rounded-lg text-sm w-64 bg-white" />
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">${list.map(renderBookCard).join('') || '<p class="text-slate-500 text-sm">No matching books.</p>'}</div>`;
+}
+
+function renderDigital() {
+  return `<h1 class="text-2xl font-bold text-navy-900 mb-4">Digital Library</h1>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${state.digital.map(d => `<div class="bg-white rounded-xl border p-4 shadow-sm"><div class="text-xs font-semibold text-navy-700">${esc(d.category)} &bull; ${esc(d.access_level)}</div><div class="font-bold mt-1">${esc(d.title)}</div><p class="text-xs text-slate-600 mt-1">${esc(d.description)}</p><a href="${esc(d.resource_url)}" target="_blank" rel="noopener" class="inline-block mt-3 text-xs font-bold text-navy-800 underline">Open Resource &rarr;</a></div>`).join('') || '<p class="text-slate-500 text-sm">No digital resources published yet.</p>'}</div>`;
+}
+
+function renderAnnouncements() {
+  return `<h1 class="text-2xl font-bold text-navy-900 mb-4">Library Announcements</h1><div class="space-y-3">${state.announcements.map(a => `<div class="bg-white rounded-xl border p-5 shadow-sm"><div class="text-xs text-slate-500">${esc(a.published_date)} &bull; ${esc(a.category)}</div><h2 class="font-bold text-lg text-slate-900 mt-1">${esc(a.title)}</h2><p class="text-sm text-slate-600 mt-1">${esc(a.body)}</p></div>`).join('')}</div>`;
+}
+
+function renderLogin() {
+  return `<div class="max-w-md mx-auto bg-white rounded-xl border p-6 shadow-sm mt-8">
+    <h1 class="text-xl font-bold text-navy-900 mb-4">Sign In</h1>
+    <form onsubmit="handleLogin(event)" class="space-y-3 text-sm">
+      <input name="email" type="email" required placeholder="Email address" class="w-full px-3 py-2 border rounded-lg" />
+      <input name="password" type="password" required placeholder="Password" class="w-full px-3 py-2 border rounded-lg" />
+      <button class="w-full py-2.5 rounded-lg bg-navy-900 text-white font-bold">Sign In</button>
+    </form>
+  </div>`;
+}
+async function handleLogin(e) {
+  e.preventDefault(); const fd = new FormData(e.target);
+  const { error } = await sb.auth.signInWithPassword({ email: fd.get('email').trim(), password: fd.get('password') });
+  if (error) toast(error.message, 'error');
+  else { toast('Signed in!'); state.page = 'home'; }
+}
+
+function renderRegister() {
+  return `<div class="max-w-md mx-auto bg-white rounded-xl border p-6 shadow-sm mt-8">
+    <h1 class="text-xl font-bold text-navy-900 mb-2">Create Account</h1>
+    <p class="text-xs text-slate-500 mb-4">Accounts start as Member. A Super Administrator can promote staff accounts.</p>
+    <form onsubmit="handleRegister(event)" class="space-y-3 text-sm">
+      <input name="name" required placeholder="Full Name" class="w-full px-3 py-2 border rounded-lg" />
+      <input name="email" type="email" required placeholder="Email address" class="w-full px-3 py-2 border rounded-lg" />
+      <input name="password" type="password" minlength="6" required placeholder="Password (min 6 chars)" class="w-full px-3 py-2 border rounded-lg" />
+      <button class="w-full py-2.5 rounded-lg bg-navy-900 text-white font-bold">Register</button>
+    </form>
+  </div>`;
+}
+async function handleRegister(e) {
+  e.preventDefault(); const fd = new FormData(e.target);
+  const { error } = await sb.auth.signUp({ email: fd.get('email').trim(), password: fd.get('password'), options: { data: { full_name: fd.get('name').trim() } } });
+  if (error) toast(error.message, 'error');
+  else { toast('Account created! Check email confirmation if enabled.'); state.page = 'login'; render(); }
+}
+
+function renderMember() {
+  return `<div class="space-y-4">
+    <h1 class="text-xl font-bold text-navy-900">Member Portal — ${esc(state.profile?.full_name)}</h1>
+    <div class="bg-white rounded-xl border p-5"><h2 class="font-bold mb-2">My Loans</h2>
+      ${state.loans.length ? state.loans.map(l => `<div class="border-t py-2 text-xs flex justify-between"><span>${esc(l.txn_code)} &bull; Due: ${esc(l.due_date)}</span><strong>${esc(l.status)}</strong></div>`).join('') : '<p class="text-xs text-slate-500">No borrowing transactions linked yet.</p>'}
+    </div>
+    <div class="bg-white rounded-xl border p-5"><h2 class="font-bold mb-2">My Fines</h2>
+      ${state.fines.length ? state.fines.map(f => `<div class="border-t py-2 text-xs flex justify-between"><span>${esc(f.fine_type)}</span><strong>${money(f.amount_usd)} (${esc(f.status)})</strong></div>`).join('') : '<p class="text-xs text-emerald-700">No outstanding fines.</p>'}
+    </div>
+  </div>`;
+}
+
+function renderAdmin() {
+  if (!isStaff()) return '<div class="p-8 bg-white rounded-xl text-red-700 font-bold">403 Forbidden: Staff role required.</div>';
+  const tabs = [['books','Books & Copies'],['members','Members'],['borrow','Borrow'],['return','Return'],['fines','Fines'],['announcements','Notices']];
+  if (isAdmin()) tabs.push(['audit','Audit Logs'], ['settings','Settings']);
+  let body = '';
+  if (state.adminTab === 'books') body = renderAdminBooks();
+  if (state.adminTab === 'members') body = renderAdminMembers();
+  if (state.adminTab === 'borrow') body = renderAdminBorrow();
+  if (state.adminTab === 'return') body = renderAdminReturn();
+  if (state.adminTab === 'fines') body = `<div class="bg-white rounded-xl border overflow-x-auto"><table class="w-full text-xs"><thead class="bg-slate-50"><tr><th class="p-3 text-left">Type</th><th class="p-3 text-right">Amount</th><th class="p-3 text-left">Status</th></tr></thead><tbody class="divide-y">${state.fines.map(f=>`<tr><td class="p-3">${esc(f.fine_type)}</td><td class="p-3 text-right">${money(f.amount_usd)}</td><td class="p-3">${esc(f.status)}</td></tr>`).join('')}</tbody></table></div>`;
+  if (state.adminTab === 'announcements') body = renderAdminNotices();
+  if (state.adminTab === 'audit') body = `<div class="bg-white rounded-xl border overflow-x-auto"><table class="w-full text-xs"><thead class="bg-slate-50"><tr><th class="p-3 text-left">Time</th><th class="p-3 text-left">Actor</th><th class="p-3 text-left">Action</th><th class="p-3 text-left">Details</th></tr></thead><tbody class="divide-y">${state.audit.map(a=>`<tr><td class="p-3 font-mono">${esc(a.created_at.slice(0,19))}</td><td class="p-3">${esc(a.actor_email)}</td><td class="p-3 font-bold">${esc(a.action)}</td><td class="p-3">${esc(a.details)}</td></tr>`).join('')}</tbody></table></div>`;
+  if (state.adminTab === 'settings') body = renderAdminSettings();
+
+  return `<div class="space-y-4">
+    <div class="flex flex-wrap gap-2">${tabs.map(([k, lbl]) => `<button onclick="state.adminTab='${k}'; render();" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${state.adminTab===k?'bg-navy-900 text-white':'bg-white border text-slate-700'}">${lbl}</button>`).join('')}</div>
+    ${body}
+  </div>`;
+}
+
+function renderAdminBooks() {
+  return `<div class="space-y-3">
+    <button onclick="openAddBook()" class="px-4 py-2 rounded-lg bg-navy-900 text-white text-xs font-bold">+ Add Book</button>
+    <div class="bg-white rounded-xl border overflow-x-auto">
+      <table class="w-full text-xs"><thead class="bg-slate-50"><tr><th class="p-3 text-left">Code / ISBN</th><th class="p-3 text-left">Title</th><th class="p-3 text-left">Author</th><th class="p-3 text-right">Copies</th><th class="p-3 text-right">Action</th></tr></thead>
+      <tbody class="divide-y">${state.books.map(b => `<tr><td class="p-3 font-mono">${esc(b.book_code)}<div class="text-slate-400">${esc(b.isbn)}</div></td><td class="p-3 font-semibold">${esc(b.title)}</td><td class="p-3">${esc(b.author)}</td><td class="p-3 text-right">${state.copies.filter(c=>c.book_id===b.id).length}</td><td class="p-3 text-right"><button onclick="addCopy('${b.id}','${esc(b.shelf_location)}')" class="px-2 py-1 rounded bg-navy-50 text-navy-800 font-semibold">+ Add Copy</button></td></tr>`).join('')}</tbody></table>
+    </div>
+  </div>`;
+}
+function openAddBook() {
+  openModal('Add Book (Live DB)', `<form onsubmit="saveBook(event)" class="space-y-3 text-xs">
+    <input name="title" required placeholder="Title (English)" class="w-full px-3 py-2 border rounded-lg" />
+    <input name="title_kh" placeholder="Title (Khmer)" class="w-full px-3 py-2 border rounded-lg kh" />
+    <input name="isbn" required placeholder="ISBN (unique)" class="w-full px-3 py-2 border rounded-lg" />
+    <input name="author" required placeholder="Author" class="w-full px-3 py-2 border rounded-lg" />
+    <input name="category" value="General" placeholder="Category" class="w-full px-3 py-2 border rounded-lg" />
+    <input name="shelf_location" value="Floor 1 - A01" placeholder="Shelf Location" class="w-full px-3 py-2 border rounded-lg" />
+    <button class="px-4 py-2 rounded-lg bg-navy-900 text-white font-bold">Save to Database</button>
+  </form>`);
+}
+async function saveBook(e) {
+  e.preventDefault(); const fd = new FormData(e.target);
+  const code = 'BK-' + Math.floor(1000 + Math.random() * 9000);
+  const { error } = await sb.from('books').insert({ book_code: code, title: fd.get('title'), title_kh: fd.get('title_kh'), isbn: fd.get('isbn'), author: fd.get('author'), category: fd.get('category'), shelf_location: fd.get('shelf_location') });
+  if (error) toast(error.message, 'error'); else { toast('Book saved!'); closeModal(); await refreshPublicData(); render(); }
+}
+async function addCopy(bookId, loc) {
+  const n = Math.floor(10000 + Math.random() * 89999);
+  const { error } = await sb.from('book_copies').insert({ book_id: bookId, accession_no: 'ACC-' + n, barcode: 'BC' + n, location: loc });
+  if (error) toast(error.message, 'error'); else { toast('Physical copy added!'); await refreshPublicData(); render(); }
+}
+
+function renderAdminMembers() {
+  return `<div class="space-y-3">
+    <button onclick="openAddMember()" class="px-4 py-2 rounded-lg bg-navy-900 text-white text-xs font-bold">+ Add Member</button>
+    <div class="bg-white rounded-xl border overflow-x-auto"><table class="w-full text-xs"><thead class="bg-slate-50"><tr><th class="p-3 text-left">Code</th><th class="p-3 text-left">Name</th><th class="p-3 text-left">Type</th><th class="p-3 text-left">Status</th></tr></thead>
+    <tbody class="divide-y">${state.members.map(m => `<tr><td class="p-3 font-mono">${esc(m.membership_code)}</td><td class="p-3 font-semibold">${esc(m.name_en)}</td><td class="p-3">${esc(m.member_type)}</td><td class="p-3">${esc(m.status)}</td></tr>`).join('')}</tbody></table></div>
+  </div>`;
+}
+function openAddMember() {
+  openModal('Register Member', `<form onsubmit="saveMember(event)" class="space-y-3 text-xs">
+    <input name="name_en" required placeholder="Full Name (English)" class="w-full px-3 py-2 border rounded-lg" />
+    <input name="student_staff_id" required placeholder="Student/Staff ID" class="w-full px-3 py-2 border rounded-lg" />
+    <input name="email" type="email" required placeholder="Email" class="w-full px-3 py-2 border rounded-lg" />
+    <button class="px-4 py-2 rounded-lg bg-navy-900 text-white font-bold">Create Active Member</button>
+  </form>`);
+}
+async function saveMember(e) {
+  e.preventDefault(); const fd = new FormData(e.target);
+  const code = 'MEM-' + Math.floor(10000 + Math.random() * 89999);
+  const { error } = await sb.from('members').insert({ membership_code: code, name_en: fd.get('name_en'), student_staff_id: fd.get('student_staff_id'), email: fd.get('email'), status: 'Active' });
+  if (error) toast(error.message, 'error'); else { toast('Member added!'); closeModal(); await refreshStaffData(); render(); }
+}
+
+function renderAdminBorrow() {
+  const avail = state.copies.filter(c => c.status === 'Available' || c.status === 'Reserved');
+  return `<form onsubmit="doCheckout(event)" class="bg-white rounded-xl border p-6 max-w-xl space-y-3 text-xs">
+    <h2 class="font-bold text-sm text-navy-900">Atomic Checkout (Server RPC)</h2>
+    <select name="member_id" required class="w-full px-3 py-2 border rounded-lg bg-white"><option value="">— Select Active Member —</option>${state.members.filter(m=>m.status==='Active').map(m=>`<option value="${m.id}">${esc(m.membership_code)} — ${esc(m.name_en)}</option>`).join('')}</select>
+    <select name="copy_id" required class="w-full px-3 py-2 border rounded-lg bg-white"><option value="">— Select Available Copy —</option>${avail.map(c=>`<option value="${c.id}">${esc(c.barcode)} — ${esc(state.books.find(b=>b.id===c.book_id)?.title)}</option>`).join('')}</select>
+    <button class="px-5 py-2 rounded-lg bg-navy-900 text-white font-bold">Checkout Book</button>
+  </form>`;
+}
+async function doCheckout(e) {
+  e.preventDefault(); const fd = new FormData(e.target);
+  const { data, error } = await sb.rpc('checkout_book', { p_member_id: fd.get('member_id'), p_copy_id: fd.get('copy_id') });
+  if (error) toast(error.message, 'error'); else { toast(`Checked out! TXN: ${data.txn_code}, Due: ${data.due_date}`); await Promise.all([refreshPublicData(), refreshStaffData()]); render(); }
+}
+
+function renderAdminReturn() {
+  const open = state.loans.filter(l => l.status !== 'Returned');
+  return `<div class="bg-white rounded-xl border overflow-x-auto"><table class="w-full text-xs"><thead class="bg-slate-50"><tr><th class="p-3 text-left">TXN</th><th class="p-3 text-left">Due Date</th><th class="p-3 text-left">Status</th><th class="p-3 text-right">Action</th></tr></thead>
+    <tbody class="divide-y">${open.map(l => `<tr><td class="p-3 font-mono">${esc(l.txn_code)}</td><td class="p-3">${esc(l.due_date)}</td><td class="p-3">${esc(l.status)}</td><td class="p-3 text-right"><button onclick="doReturn('${l.id}','Good')" class="px-3 py-1 rounded bg-emerald-700 text-white font-semibold">Return (Good)</button></td></tr>`).join('') || '<tr><td colspan="4" class="p-6 text-center text-slate-500">No active loans.</td></tr>'}</tbody></table></div>`;
+}
+async function doReturn(id, cond) {
+  const { data, error } = await sb.rpc('return_book', { p_txn_id: id, p_condition: cond });
+  if (error) toast(error.message, 'error'); else { toast(`Returned! Fine: ${money(data.fine_usd)}`); await Promise.all([refreshPublicData(), refreshStaffData()]); render(); }
+}
+
+function renderAdminNotices() {
+  return `<form onsubmit="saveNotice(event)" class="bg-white rounded-xl border p-5 max-w-xl space-y-3 text-xs">
+    <h2 class="font-bold text-sm">Post Public Announcement</h2>
+    <input name="title" required placeholder="Title" class="w-full px-3 py-2 border rounded-lg" />
+    <textarea name="body" required rows="3" placeholder="Announcement message..." class="w-full px-3 py-2 border rounded-lg"></textarea>
+    <button class="px-4 py-2 rounded-lg bg-navy-900 text-white font-bold">Publish</button>
+  </form>`;
+}
+async function saveNotice(e) {
+  e.preventDefault(); const fd = new FormData(e.target);
+  const { error } = await sb.from('announcements').insert({ title: fd.get('title'), body: fd.get('body') });
+  if (error) toast(error.message, 'error'); else { toast('Published!'); await refreshPublicData(); render(); }
+}
+
+function renderAdminSettings() {
+  const s = state.settings;
+  return `<form onsubmit="saveSettings(event)" class="bg-white rounded-xl border p-6 max-w-xl space-y-3 text-xs">
+    <h2 class="font-bold text-sm">Library Policy Settings</h2>
+    <input name="library_name_en" value="${esc(s.library_name_en)}" class="w-full px-3 py-2 border rounded-lg" />
+    <input name="opening_hours" value="${esc(s.opening_hours)}" class="w-full px-3 py-2 border rounded-lg" />
+    <select name="currency" class="w-full px-3 py-2 border rounded-lg bg-white"><option value="USD" ${s.currency==='USD'?'selected':''}>USD ($)</option><option value="KHR" ${s.currency==='KHR'?'selected':''}>KHR (៛)</option></select>
+    <button class="px-4 py-2 rounded-lg bg-navy-900 text-white font-bold">Save Policies</button>
+  </form>`;
+}
+async function saveSettings(e) {
+  e.preventDefault(); const fd = new FormData(e.target);
+  const { error } = await sb.from('settings').update({ library_name_en: fd.get('library_name_en'), opening_hours: fd.get('opening_hours'), currency: fd.get('currency') }).eq('id', 1);
+  if (error) toast(error.message, 'error'); else { toast('Settings updated!'); await refreshPublicData(); render(); }
+}
+
+init();
+</script>
+</body>
+</html>
