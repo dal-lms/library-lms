@@ -1,5 +1,6 @@
 /**
  * Digital Angkor Library — Bilingual Dictionary (English default + Khmer)
+ * Supports live Super Admin overrides loaded from Supabase `settings.ui_overrides`.
  */
 window.LMSI18n = (() => {
   const dict = {
@@ -11,8 +12,6 @@ window.LMSI18n = (() => {
       nav_physical: "Physical Collection",
       nav_digital: "Digital Collection",
       nav_categories: "Categories",
-      nav_authors: "Authors",
-      nav_about: "About Us",
       nav_contact: "Contact",
       nav_login: "Login / Register",
       nav_portal: "My Library",
@@ -27,19 +26,15 @@ window.LMSI18n = (() => {
       stat_ebooks: "Digital E-Books",
       stat_members: "Active Members",
       sec_featured: "Featured & Popular Books",
-      sec_recent: "Recently Added Books",
+      sec_new_arrivals: "New Arrivals",
       sec_digital: "Digital E-Book Collection",
       sec_physical: "Physical Book Collection",
       sec_categories: "Browse Categories",
-      sec_authors: "Featured Authors",
       sec_announcements: "Latest Announcements",
       sec_contact: "Library Hours & Contact",
       btn_details: "View Details",
       btn_read: "Read Online",
       btn_reserve: "Reserve Copy",
-      status_available: "Available",
-      status_borrowed: "Borrowed",
-      status_reserved: "Reserved",
       footer_rights: "Digital Angkor Library. Built for free academic publishing."
     },
     kh: {
@@ -50,8 +45,6 @@ window.LMSI18n = (() => {
       nav_physical: "បណ្តុំសៀវភៅបោះពុម្ព",
       nav_digital: "បណ្តុំឌីជីថល",
       nav_categories: "ប្រភេទសៀវភៅ",
-      nav_authors: "អ្នកនិពន្ធ",
-      nav_about: "អំពីយើង",
       nav_contact: "ទំនាក់ទំនង",
       nav_login: "ចូលគណនី / ចុះឈ្មោះ",
       nav_portal: "បណ្ណាល័យរបស់ខ្ញុំ",
@@ -66,32 +59,57 @@ window.LMSI18n = (() => {
       stat_ebooks: "សៀវភៅឌីជីថល",
       stat_members: "សមាជិកសកម្ម",
       sec_featured: "សៀវភៅពេញនិយម និងពិសេស",
-      sec_recent: "សៀវភៅទើបបន្ថែមថ្មី",
+      sec_new_arrivals: "សៀវភៅមកដល់ថ្មី",
       sec_digital: "បណ្តុំសៀវភៅអេឡិចត្រូនិច (E-Books)",
       sec_physical: "បណ្តុំសៀវភៅបោះពុម្ព",
       sec_categories: "រុករកតាមប្រភេទ",
-      sec_authors: "អ្នកនិពន្ធលេចធ្លោ",
       sec_announcements: "សេចក្តីជូនដំណឹងថ្មីៗ",
       sec_contact: "ម៉ោងធ្វើការ និងទំនាក់ទំនង",
       btn_details: "មើលព័ត៌មានលម្អិត",
       btn_read: "អានអនឡាញ",
       btn_reserve: "កក់សៀវភៅ",
-      status_available: "មានទំនេរ",
-      status_borrowed: "បានខ្ចី",
-      status_reserved: "បានកក់",
       footer_rights: "បណ្ណាល័យឌីជីថលអង្គរ។ បង្កើតឡើងសម្រាប់ការអប់រំឥតគិតថ្លៃ។"
     }
   };
 
+  let overrides = { en: {}, kh: {} };
   let currentLang = localStorage.getItem("dal_lang") || (window.LMS_CONFIG?.DEFAULT_LANG || "en");
 
+  function setOverrides(raw, settings) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    overrides = {
+      en: { ...(src.en || {}) },
+      kh: { ...(src.kh || {}) }
+    };
+    if (settings?.library_name_en) overrides.en.brand = settings.library_name_en;
+    if (settings?.library_name_kh) overrides.kh.brand = settings.library_name_kh;
+    if (settings?.tagline_en) overrides.en.tagline = settings.tagline_en;
+    if (settings?.tagline_kh) overrides.kh.tagline = settings.tagline_kh;
+    apply();
+  }
+
   function t(key) {
-    return (dict[currentLang] && dict[currentLang][key]) || dict.en[key] || key;
+    return (
+      (overrides[currentLang] && overrides[currentLang][key]) ||
+      (dict[currentLang] && dict[currentLang][key]) ||
+      (overrides.en && overrides.en[key]) ||
+      dict.en[key] ||
+      key
+    );
+  }
+
+  function getDefaults() {
+    return { en: { ...dict.en }, kh: { ...dict.kh } };
+  }
+
+  function getOverrides() {
+    return { en: { ...overrides.en }, kh: { ...overrides.kh } };
   }
 
   function apply() {
     document.documentElement.lang = currentLang === "kh" ? "km" : "en";
     document.body.classList.toggle("lang-kh", currentLang === "kh");
+    document.title = `${t("brand")} — ${t("tagline")}`;
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       el.textContent = t(el.getAttribute("data-i18n"));
     });
@@ -114,5 +132,5 @@ window.LMSI18n = (() => {
     return currentLang;
   }
 
-  return { t, apply, toggle, getLang };
+  return { t, apply, toggle, getLang, setOverrides, getDefaults, getOverrides };
 })();

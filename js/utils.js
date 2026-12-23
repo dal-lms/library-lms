@@ -228,19 +228,32 @@ window.LMSUtils = (() => {
   function coverPlaceholder(title, author, isDigital = false) {
     const cleanTitle = escapeHtml(title || "Untitled");
     const cleanAuthor = escapeHtml(author || "Unknown Author");
+    const palettes = [
+      "linear-gradient(155deg,#0f2942 0%,#1c466e 65%,#091929 100%)",
+      "linear-gradient(155deg,#3b1d2a 0%,#5a283d 65%,#24101a 100%)",
+      "linear-gradient(155deg,#163832 0%,#235347 65%,#0d2420 100%)",
+      "linear-gradient(155deg,#1b3b4b 0%,#27586f 65%,#0f232d 100%)",
+      "linear-gradient(155deg,#3c2e1e 0%,#5c462c 65%,#241a10 100%)"
+    ];
+    let h = 0;
+    const raw = String(title || "DAL");
+    for (let i = 0; i < raw.length; i++) h = (h * 31 + raw.charCodeAt(i)) >>> 0;
     const bg = isDigital
-      ? "linear-gradient(155deg,#163859 0%,#0f2942 60%,#a67f1d 140%)"
-      : "linear-gradient(155deg,#0f2942 0%,#1e4a73 70%,#091929 100%)";
-    return `<div style="background:${bg}" class="w-full h-full flex flex-col justify-between p-4 text-white select-none">
-      <div class="flex items-center justify-between text-[10px] uppercase tracking-wider text-amber-200/90">
-        <span>${isDigital ? "Digital E-Book" : "Print Edition"}</span>
+      ? "linear-gradient(155deg,#0f2942 0%,#163859 55%,#9f7919 135%)"
+      : palettes[h % palettes.length];
+    return `<div style="background:${bg}" class="w-full h-full flex flex-col justify-between p-5 pl-6 text-white select-none relative">
+      <div class="flex items-center justify-between text-[9px] uppercase tracking-[0.18em] text-amber-200/90 font-semibold">
+        <span>${isDigital ? "Digital Edition" : "Academic Press"}</span>
         <span>DAL</span>
       </div>
-      <div>
-        <div class="text-sm font-bold leading-snug line-clamp-3">${cleanTitle}</div>
-        <div class="text-[11px] text-slate-200/85 mt-1.5 line-clamp-1">${cleanAuthor}</div>
+      <div class="my-auto py-2 border-y border-amber-300/25">
+        <div class="font-display text-base font-bold leading-snug line-clamp-3 tracking-tight">${cleanTitle}</div>
+        <div class="text-[11px] text-amber-100/80 mt-2 line-clamp-1 font-medium">${cleanAuthor}</div>
       </div>
-      <div class="h-1 w-10 rounded-full bg-[#c59b27]"></div>
+      <div class="flex items-center justify-between">
+        <div class="h-0.5 w-8 rounded-full bg-[#dbb54c]"></div>
+        <span class="text-[9px] tracking-widest text-white/50 uppercase">Angkor</span>
+      </div>
     </div>`;
   }
 

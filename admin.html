@@ -6,15 +6,15 @@
   <title>Admin Control Center — Digital Angkor Library</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Khmer:wght@400;500;600;700&family=Source+Serif+4:wght@600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script>
     tailwind.config = {
       theme: {
         extend: {
           colors: {
-            navy: { 950: '#091929', 900: '#0f2942', 800: '#163859', 700: '#1e4a73', 600: '#286094', 100: '#e6eef5', 50: '#f2f6fa' },
-            gold: { 600: '#a67f1d', 500: '#c59b27', 400: '#d9b243', 100: '#fbf4de' }
+            navy: { 950: '#071422', 900: '#0f2942', 800: '#163859', 700: '#1e4a73', 600: '#286094', 100: '#e6eef5', 50: '#f4f7fb' },
+            gold: { 600: '#9f7919', 500: '#c59b27', 400: '#dbb54c', 100: '#fbf4de' }
           }
         }
       }
@@ -22,64 +22,73 @@
   </script>
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
-<body class="bg-slate-100 text-slate-900 min-h-screen">
+<body class="bg-[#f3f5f8] text-slate-900 min-h-screen">
 
-  <!-- Staff Gate Overlay -->
-  <div id="admin-gate" class="fixed inset-0 z-50 bg-navy-950/95 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-8 text-center">
-      <div class="w-12 h-12 rounded-xl bg-navy-900 text-gold-400 font-extrabold flex items-center justify-center mx-auto mb-3">DAL</div>
-      <h1 class="text-xl font-bold text-navy-900">Administrative Control Center</h1>
+  <!-- Refined Staff Gate Overlay -->
+  <div id="admin-gate" class="fixed inset-0 z-50 admin-login-bg flex items-center justify-center p-4">
+    <div class="bg-white/95 backdrop-blur rounded-3xl shadow-2xl max-w-md w-full p-8 text-center border border-white/50">
+      <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-gold-400 to-gold-600 text-navy-950 font-extrabold flex items-center justify-center mx-auto mb-3 shadow-md">
+        <i data-lucide="shield-check" class="w-6 h-6"></i>
+      </div>
+      <h1 class="font-display text-2xl font-bold text-navy-900">Control Center</h1>
       <p id="gate-msg" class="text-sm text-slate-600 mt-1">Sign in with your Librarian or Super Administrator account.</p>
-      <form id="admin-login-form" class="mt-5 space-y-3 text-left">
-        <input id="admin-email" type="email" required placeholder="Staff email address" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm" />
-        <input id="admin-password" type="password" required placeholder="Password" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm" />
-        <button type="submit" class="w-full py-2.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-semibold text-sm">Sign In to Admin</button>
+      <form id="admin-login-form" class="mt-6 space-y-3 text-left">
+        <input id="admin-email" type="email" required placeholder="Staff email address" class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-navy-700" />
+        <input id="admin-password" type="password" required placeholder="Password" class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-navy-700" />
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-semibold text-sm transition shadow">Sign In to Admin</button>
       </form>
-      <a href="./index.html" class="inline-block mt-4 text-xs text-slate-500 hover:text-navy-900 underline">← Return to Public Library</a>
+      <a href="./index.html" class="inline-flex items-center gap-1.5 mt-5 text-xs font-medium text-slate-500 hover:text-navy-900">
+        <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Return to Public Library
+      </a>
     </div>
   </div>
 
   <!-- Main Admin Shell -->
   <div id="admin-shell" class="hidden min-h-screen flex">
-    <aside class="w-64 bg-navy-900 text-slate-200 flex flex-col shrink-0 no-print">
+    <aside class="w-64 bg-navy-950 text-slate-300 flex flex-col shrink-0 no-print border-r border-white/10">
       <div class="p-5 border-b border-white/10">
-        <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded bg-gold-500/20 border border-gold-500/50 text-gold-400 font-bold text-xs flex items-center justify-center">DAL</div>
-          <div>
-            <div class="font-bold text-sm text-white leading-tight">Digital Angkor Library</div>
-            <div class="text-[11px] text-gold-400">Admin Control Center</div>
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 text-navy-950 font-bold flex items-center justify-center shrink-0">
+            <i data-lucide="book-open" class="w-4 h-4"></i>
+          </div>
+          <div class="truncate">
+            <div class="font-display font-bold text-sm text-white leading-tight truncate">Digital Angkor</div>
+            <div class="text-[11px] text-gold-400 tracking-wide">Admin Center</div>
           </div>
         </div>
       </div>
 
-      <nav id="admin-nav" class="flex-1 py-3 space-y-0.5 text-sm overflow-y-auto">
-        <button type="button" data-tab="dashboard" class="admin-nav-btn active w-full text-left px-5 py-2.5 hover:bg-white/10 transition">Dashboard</button>
-        <button type="button" data-tab="catalog" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition">Book Catalog</button>
-        <button type="button" data-tab="copies" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition">Physical Inventory</button>
-        <button type="button" data-tab="digital" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition">Digital E-Books</button>
-        <button type="button" data-tab="circulation" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition">Circulation &amp; Loans</button>
-        <button type="button" data-tab="members" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition">Members &amp; Cards</button>
-        <button type="button" data-tab="acquisitions" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition">Acquisitions &amp; Donations</button>
-        <button type="button" data-tab="announcements" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition">Announcements</button>
-        <button type="button" data-tab="reports" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition">Reports &amp; Backups</button>
-        <button type="button" data-tab="recycle" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition">Recycle Bin</button>
-        <button type="button" data-tab="audit" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition">Audit Logs</button>
-        <button type="button" data-tab="settings" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition">Settings</button>
+      <nav id="admin-nav" class="flex-1 py-3 space-y-0.5 text-[13px] overflow-y-auto">
+        <button type="button" data-tab="dashboard" class="admin-nav-btn active w-full text-left px-5 py-2.5 hover:bg-white/10 transition"><i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i><span>Dashboard</span></button>
+        <button type="button" data-tab="catalog" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition"><i data-lucide="book-marked" class="w-4 h-4 shrink-0"></i><span>Book Catalog</span></button>
+        <button type="button" data-tab="copies" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition"><i data-lucide="barcode" class="w-4 h-4 shrink-0"></i><span>Physical Inventory</span></button>
+        <button type="button" data-tab="digital" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition"><i data-lucide="file-text" class="w-4 h-4 shrink-0"></i><span>Digital E-Books</span></button>
+        <button type="button" data-tab="circulation" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition"><i data-lucide="arrow-left-right" class="w-4 h-4 shrink-0"></i><span>Circulation &amp; Loans</span></button>
+        <button type="button" data-tab="members" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition"><i data-lucide="users" class="w-4 h-4 shrink-0"></i><span>Members &amp; Cards</span></button>
+        <button type="button" data-tab="acquisitions" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition"><i data-lucide="package-plus" class="w-4 h-4 shrink-0"></i><span>Acquisitions &amp; Donations</span></button>
+        <button type="button" data-tab="announcements" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition"><i data-lucide="megaphone" class="w-4 h-4 shrink-0"></i><span>Announcements</span></button>
+        <button type="button" data-tab="reports" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition"><i data-lucide="bar-chart-3" class="w-4 h-4 shrink-0"></i><span>Reports &amp; Backups</span></button>
+        <button type="button" data-tab="recycle" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition"><i data-lucide="trash-2" class="w-4 h-4 shrink-0"></i><span>Recycle Bin</span></button>
+        <button type="button" data-tab="permissions" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition"><i data-lucide="shield" class="w-4 h-4 shrink-0"></i><span>Staff Permissions</span></button>
+        <button type="button" data-tab="audit" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition"><i data-lucide="history" class="w-4 h-4 shrink-0"></i><span>Audit Logs</span></button>
+        <button type="button" data-tab="settings" class="admin-nav-btn w-full text-left px-5 py-2.5 hover:bg-white/10 transition"><i data-lucide="settings" class="w-4 h-4 shrink-0"></i><span>Settings</span></button>
       </nav>
 
-      <div class="p-4 border-t border-white/10 space-y-2 text-xs">
-        <div id="staff-badge" class="text-slate-300 truncate"></div>
+      <div class="p-4 border-t border-white/10 space-y-2.5 text-xs">
+        <div id="staff-badge" class="text-slate-300 truncate font-medium"></div>
         <div class="flex gap-2">
-          <a href="./index.html" class="flex-1 text-center py-1.5 rounded bg-white/10 hover:bg-white/20">Public Site</a>
-          <button type="button" id="admin-logout-btn" class="flex-1 py-1.5 rounded bg-rose-700 hover:bg-rose-600 text-white">Sign Out</button>
+          <a href="./index.html" class="flex-1 text-center py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium transition">Public Site</a>
+          <button type="button" id="admin-logout-btn" class="flex-1 py-2 rounded-lg bg-rose-700/90 hover:bg-rose-600 text-white font-medium transition">Sign Out</button>
         </div>
       </div>
     </aside>
 
     <main class="flex-1 flex flex-col min-w-0">
-      <header class="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between no-print">
-        <h2 id="admin-page-title" class="text-lg font-bold text-navy-900">Dashboard</h2>
-        <button type="button" id="admin-refresh-btn" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-50">Refresh Data</button>
+      <header class="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between no-print sticky top-0 z-20">
+        <h2 id="admin-page-title" class="font-display text-xl font-bold text-navy-900">Dashboard Overview</h2>
+        <button type="button" id="admin-refresh-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-navy-900 hover:bg-slate-50 transition">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh Data
+        </button>
       </header>
       <div id="admin-content" class="p-6 flex-1 overflow-y-auto"></div>
     </main>
@@ -88,15 +97,16 @@
   <!-- Generic Admin Modal -->
   <div id="admin-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
-      <div class="bg-navy-900 text-white px-6 py-3.5 flex items-center justify-between">
-        <h3 id="admin-modal-title" class="font-bold text-sm">Modal</h3>
-        <button type="button" id="admin-modal-close" class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-xs">Close</button>
+      <div class="bg-navy-900 text-white px-6 py-4 flex items-center justify-between">
+        <h3 id="admin-modal-title" class="font-display font-bold text-base">Modal</h3>
+        <button type="button" id="admin-modal-close" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs">Close</button>
       </div>
       <div id="admin-modal-body" class="p-6 overflow-y-auto"></div>
     </div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 
@@ -105,6 +115,7 @@
   <script src="./js/i18n.js"></script>
   <script src="./js/supabase-client.js"></script>
   <script src="./js/pdf-reader.js"></script>
+  <script src="./js/circulation-app.js"></script>
   <script src="./js/admin-app.js"></script>
 </body>
 </html>

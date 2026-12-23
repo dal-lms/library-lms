@@ -3,193 +3,339 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Digital Angkor Library — Integrated Library Management System</title>
+  <title>Digital Angkor Library — Academic Physical &amp; Digital Library</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f2942'/%3E%3Cpath d='M16 18h14a6 6 0 0 1 6 6v22a4 4 0 0 0-4-4H16V18zm32 0H34a6 6 0 0 0-6 6v22a4 4 0 0 1 4-4h16V18z' fill='%23c59b27'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Khmer:wght@400;500;600;700&family=Source+Serif+4:ital,wght@0,600;0,700;1,500&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script>
     tailwind.config = {
       theme: {
         extend: {
           colors: {
-            navy: { 950: '#091929', 900: '#0f2942', 800: '#163859', 700: '#1e4a73', 600: '#286094', 100: '#e6eef5', 50: '#f2f6fa' },
-            gold: { 600: '#a67f1d', 500: '#c59b27', 400: '#d9b243', 100: '#fbf4de' }
+            navy: { 950: '#071422', 900: '#0f2942', 800: '#163859', 700: '#1e4a73', 600: '#286094', 100: '#e6eef5', 50: '#f4f7fb' },
+            gold: { 600: '#9f7919', 500: '#c59b27', 400: '#dbb54c', 100: '#fbf4de' }
           }
         }
       }
     };
   </script>
   <link rel="stylesheet" href="./css/styles.css" />
+  <style>
+    .top-nav-link {
+      position: relative;
+      padding: 0.35rem 0;
+      color: #cbd5e1;
+      transition: color 0.18s ease;
+    }
+    .top-nav-link:hover { color: #dbb54c; }
+    .top-nav-link.active {
+      color: #fbf4de;
+      font-weight: 600;
+    }
+    .top-nav-link.active::after {
+      content: "";
+      position: absolute;
+      left: 0; right: 0; bottom: -2px;
+      height: 2px;
+      border-radius: 999px;
+      background: #c59b27;
+    }
+    .page-view { display: none; animation: pageFadeIn 0.22s ease; }
+    .page-view.active { display: block; }
+    @keyframes pageFadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
 </head>
 <body class="bg-white text-slate-900 min-h-screen flex flex-col">
 
-  <!-- Top Navigation -->
-  <header class="sticky top-0 z-40 bg-navy-900 text-white border-b border-white/10 shadow-sm">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-      <a href="#home" class="flex items-center gap-3 min-w-0">
-        <div class="w-9 h-9 rounded-lg bg-gold-500/20 border border-gold-500/50 flex items-center justify-center text-gold-400 font-extrabold text-sm shrink-0">DAL</div>
+  <!-- Interactive Multi-Page Top Navigation -->
+  <header class="sticky top-0 z-40 bg-navy-950/95 backdrop-blur-md text-white border-b border-white/10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-[72px] flex items-center justify-between gap-4">
+      <a href="#/home" data-route="home" class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center shadow-md shrink-0">
+          <svg class="w-5 h-5 text-navy-950" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 3 2 9l10 6 10-6-10-6zm0 9.2L5 8v7c0 2.2 3.1 4 7 4s7-1.8 7-4V8l-7 4.2z"/>
+          </svg>
+        </div>
         <div class="truncate">
-          <div class="font-bold text-sm sm:text-base leading-tight truncate" id="nav-lib-name" data-i18n="brand">Digital Angkor Library</div>
-          <div class="text-[11px] text-slate-300 hidden sm:block truncate" data-i18n="tagline">Academic Physical &amp; Digital Library System</div>
+          <div class="font-display font-bold text-base sm:text-lg leading-tight tracking-tight truncate" data-i18n="brand">Digital Angkor Library</div>
+          <div class="text-[11px] text-gold-200/80 hidden sm:block truncate tracking-wide" data-i18n="tagline">Academic Physical &amp; Digital Library System</div>
         </div>
       </a>
 
-      <nav class="hidden lg:flex items-center gap-5 text-sm font-medium text-slate-200">
-        <a href="#home" class="hover:text-gold-400 transition" data-i18n="nav_home">Home</a>
-        <a href="#explore" class="hover:text-gold-400 transition" data-i18n="nav_explore">Explore Books</a>
-        <a href="#physical" class="hover:text-gold-400 transition" data-i18n="nav_physical">Physical Collection</a>
-        <a href="#digital" class="hover:text-gold-400 transition" data-i18n="nav_digital">Digital Collection</a>
-        <a href="#categories" class="hover:text-gold-400 transition" data-i18n="nav_categories">Categories</a>
-        <a href="#authors" class="hover:text-gold-400 transition" data-i18n="nav_authors">Authors</a>
-        <a href="#contact" class="hover:text-gold-400 transition" data-i18n="nav_contact">Contact</a>
+      <nav class="hidden lg:flex items-center gap-6 text-[13px] font-medium">
+        <a href="#/home" data-route="home" class="top-nav-link active" data-i18n="nav_home">Home</a>
+        <a href="#/explore" data-route="explore" class="top-nav-link" data-i18n="nav_explore">Explore Books</a>
+        <a href="#/physical" data-route="physical" class="top-nav-link" data-i18n="nav_physical">Physical Collection</a>
+        <a href="#/digital" data-route="digital" class="top-nav-link" data-i18n="nav_digital">Digital Collection</a>
+        <a href="#/categories" data-route="categories" class="top-nav-link" data-i18n="nav_categories">Categories</a>
+        <a href="#/contact" data-route="contact" class="top-nav-link" data-i18n="nav_contact">Contact</a>
       </nav>
 
       <div class="flex items-center gap-2 shrink-0">
-        <button type="button" data-lang-toggle id="lang-toggle-btn" class="px-2.5 py-1.5 rounded-md text-xs font-semibold border border-white/25 hover:bg-white/10 transition">ខ្មែរ / EN</button>
-        <button type="button" id="portal-btn" class="hidden px-3 py-1.5 rounded-md text-xs font-semibold bg-white/10 hover:bg-white/20 transition" data-i18n="nav_portal">My Library</button>
-        <a href="./admin.html" id="admin-link-btn" class="hidden px-3 py-1.5 rounded-md text-xs font-semibold bg-gold-500 text-navy-950 hover:bg-gold-400 transition" data-i18n="nav_admin">Admin Center</a>
-        <button type="button" id="auth-btn" class="px-3 py-1.5 rounded-md text-xs font-semibold bg-gold-500 text-navy-950 hover:bg-gold-400 transition" data-i18n="nav_login">Login / Register</button>
-        <button type="button" id="logout-btn" class="hidden px-2.5 py-1.5 rounded-md text-xs font-medium border border-white/20 text-slate-200 hover:bg-rose-600/80 hover:border-rose-500 transition">Sign Out</button>
+        <button type="button" data-lang-toggle id="lang-toggle-btn" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-white/20 hover:border-gold-400/60 hover:bg-white/10 transition">ខ្មែរ / EN</button>
+        <a href="#/my-library" data-route="my-library" id="portal-btn" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/20 transition">
+          <i data-lucide="user-circle" class="w-3.5 h-3.5"></i>
+          <span data-i18n="nav_portal">My Library</span>
+        </a>
+        <a href="./admin.html" id="admin-link-btn" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-gold-500 text-navy-950 hover:bg-gold-400 transition">
+          <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+          <span data-i18n="nav_admin">Admin Center</span>
+        </a>
+        <button type="button" id="auth-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-gold-500 text-navy-950 hover:bg-gold-400 shadow-sm transition">
+          <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
+          <span data-i18n="nav_login">Login / Register</span>
+        </button>
+        <button type="button" id="logout-btn" class="hidden px-2.5 py-1.5 rounded-lg text-xs font-medium border border-white/20 text-slate-200 hover:bg-rose-600/80 hover:border-rose-500 transition">Sign Out</button>
       </div>
     </div>
   </header>
 
   <main class="flex-1">
-    <!-- Hero Section -->
-    <section id="home" class="hero-gradient hero-pattern text-white py-16 sm:py-20">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 grid lg:grid-cols-12 gap-10 items-center">
-        <div class="lg:col-span-8">
-          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-500/20 border border-gold-500/40 text-gold-100 text-xs font-semibold mb-4" data-i18n="hero_badge">Integrated Library Management System</span>
-          <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight" data-i18n="hero_title">Preserving Knowledge, Empowering Khmer &amp; Global Scholarship</h1>
-          <p class="mt-4 text-base sm:text-lg text-slate-200 max-w-2xl leading-relaxed" data-i18n="hero_sub">Search physical books across campus shelves, read digital PDF collections online, track borrowing and reservations, and manage library operations seamlessly.</p>
 
-          <form id="hero-search-form" class="mt-8 bg-white rounded-xl p-2 shadow-xl flex flex-col sm:flex-row gap-2 max-w-3xl">
-            <input id="hero-search-input" type="search" class="flex-1 px-4 py-3 text-slate-900 rounded-lg focus:outline-none text-sm" data-i18n-placeholder="search_placeholder" placeholder="Search by title, author, ISBN, keyword, or call number..." />
-            <select id="hero-search-filter" class="px-3 py-2.5 text-sm text-slate-700 bg-slate-100 rounded-lg border-0 focus:outline-none">
-              <option value="all">All Resources</option>
-              <option value="physical">Physical Books</option>
-              <option value="digital">Digital E-Books</option>
-            </select>
-            <button type="submit" class="px-6 py-3 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-semibold text-sm transition whitespace-nowrap" data-i18n="search_btn">Search Catalog</button>
-          </form>
+    <!-- PAGE 1: HOME -->
+    <div id="view-home" class="page-view active">
+      <section class="hero-photo text-white pt-16 pb-28 sm:pt-24 sm:pb-32">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6">
+          <div class="max-w-2xl">
+            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-gold-500/15 border border-gold-400/40 text-gold-100 text-[11px] font-semibold uppercase tracking-wider mb-5">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-gold-400"></i>
+              <span data-i18n="hero_badge">Integrated Library Management System</span>
+            </div>
+            <h1 class="font-display text-4xl sm:text-5xl lg:text-[54px] font-bold tracking-tight leading-[1.12] text-white" data-i18n="hero_title">
+              Preserving Knowledge, Empowering Khmer &amp; Global Scholarship
+            </h1>
+            <p class="mt-5 text-base sm:text-lg text-slate-200/95 leading-relaxed max-w-xl" data-i18n="hero_sub">
+              Search physical books across campus shelves, read digital PDF collections online, track borrowing and reservations, and manage library operations seamlessly.
+            </p>
+            <form id="hero-search-form" class="mt-8 bg-white rounded-2xl p-2 shadow-2xl border border-white/40 flex flex-col sm:flex-row gap-2 max-w-2xl">
+              <div class="flex-1 flex items-center gap-2.5 px-3">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 shrink-0"></i>
+                <input id="hero-search-input" type="search" class="w-full py-2.5 text-slate-900 placeholder:text-slate-400 focus:outline-none text-sm" data-i18n-placeholder="search_placeholder" placeholder="Search by title, author, ISBN, keyword, or call number..." />
+              </div>
+              <select id="hero-search-filter" class="px-3 py-2.5 text-xs font-semibold text-slate-700 bg-slate-100 rounded-xl border-0 focus:outline-none">
+                <option value="all">All Resources</option>
+                <option value="physical">Physical Books</option>
+                <option value="digital">Digital E-Books</option>
+              </select>
+              <button type="submit" class="px-6 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-semibold text-sm transition whitespace-nowrap shadow-sm" data-i18n="search_btn">Search Catalog</button>
+            </form>
+          </div>
         </div>
+      </section>
 
-        <!-- Live Library Stats -->
-        <div class="lg:col-span-4 grid grid-cols-2 gap-3.5">
-          <div class="bg-white/10 backdrop-blur border border-white/15 rounded-xl p-5">
-            <div class="text-3xl font-extrabold text-gold-400" id="stat-titles">—</div>
-            <div class="text-xs text-slate-200 mt-1" data-i18n="stat_titles">Catalog Titles</div>
-          </div>
-          <div class="bg-white/10 backdrop-blur border border-white/15 rounded-xl p-5">
-            <div class="text-3xl font-extrabold text-gold-400" id="stat-copies">—</div>
-            <div class="text-xs text-slate-200 mt-1" data-i18n="stat_copies">Physical Copies</div>
-          </div>
-          <div class="bg-white/10 backdrop-blur border border-white/15 rounded-xl p-5">
-            <div class="text-3xl font-extrabold text-gold-400" id="stat-ebooks">—</div>
-            <div class="text-xs text-slate-200 mt-1" data-i18n="stat_ebooks">Digital E-Books</div>
-          </div>
-          <div class="bg-white/10 backdrop-blur border border-white/15 rounded-xl p-5">
-            <div class="text-3xl font-extrabold text-gold-400" id="stat-members">—</div>
-            <div class="text-xs text-slate-200 mt-1" data-i18n="stat_members">Active Members</div>
-          </div>
+      <!-- Floating Live Statistics Bar -->
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 -mt-14 relative z-20">
+        <div class="stat-glass rounded-2xl border border-slate-200/80 grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+          <a href="#/explore" data-route="explore" class="p-6 flex items-center gap-4 hover:bg-navy-50/60 transition rounded-tl-2xl lg:rounded-l-2xl">
+            <div class="w-11 h-11 rounded-xl bg-navy-50 text-navy-900 flex items-center justify-center shrink-0"><i data-lucide="book-marked" class="w-5 h-5"></i></div>
+            <div><div class="text-2xl sm:text-3xl font-extrabold text-navy-900 leading-none" id="stat-titles">—</div><div class="text-xs font-medium text-slate-500 mt-1" data-i18n="stat_titles">Catalog Titles</div></div>
+          </a>
+          <a href="#/physical" data-route="physical" class="p-6 flex items-center gap-4 hover:bg-navy-50/60 transition">
+            <div class="w-11 h-11 rounded-xl bg-gold-100 text-gold-600 flex items-center justify-center shrink-0"><i data-lucide="barcode" class="w-5 h-5"></i></div>
+            <div><div class="text-2xl sm:text-3xl font-extrabold text-navy-900 leading-none" id="stat-copies">—</div><div class="text-xs font-medium text-slate-500 mt-1" data-i18n="stat_copies">Physical Copies</div></div>
+          </a>
+          <a href="#/digital" data-route="digital" class="p-6 flex items-center gap-4 hover:bg-navy-50/60 transition">
+            <div class="w-11 h-11 rounded-xl bg-navy-50 text-navy-900 flex items-center justify-center shrink-0"><i data-lucide="tablet-smartphone" class="w-5 h-5"></i></div>
+            <div><div class="text-2xl sm:text-3xl font-extrabold text-navy-900 leading-none" id="stat-ebooks">—</div><div class="text-xs font-medium text-slate-500 mt-1" data-i18n="stat_ebooks">Digital E-Books</div></div>
+          </a>
+          <a href="#/my-library" data-route="my-library" class="p-6 flex items-center gap-4 hover:bg-navy-50/60 transition rounded-br-2xl lg:rounded-r-2xl">
+            <div class="w-11 h-11 rounded-xl bg-gold-100 text-gold-600 flex items-center justify-center shrink-0"><i data-lucide="users" class="w-5 h-5"></i></div>
+            <div><div class="text-2xl sm:text-3xl font-extrabold text-navy-900 leading-none" id="stat-members">—</div><div class="text-xs font-medium text-slate-500 mt-1" data-i18n="stat_members">Active Members</div></div>
+          </a>
         </div>
       </div>
-    </section>
 
-    <!-- Announcements Banner -->
-    <section id="announcements-section" class="bg-gold-100/60 border-b border-gold-500/20 py-4">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row sm:items-center gap-3">
-        <span class="text-xs font-bold uppercase tracking-wider text-navy-900 px-2.5 py-1 rounded bg-gold-500/25 shrink-0 w-fit" data-i18n="sec_announcements">Latest Announcements</span>
-        <div id="announcements-strip" class="flex-1 text-sm text-navy-900 truncate">Loading announcements...</div>
-      </div>
-    </section>
-
-    <!-- Explore Catalog -->
-    <section id="explore" class="py-14 max-w-7xl mx-auto px-4 sm:px-6">
-      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <h2 class="text-2xl font-bold text-navy-900" data-i18n="sec_featured">Featured &amp; Popular Books</h2>
-          <p class="text-sm text-slate-600 mt-1">Centralized bibliographic catalog with real-time copy availability and online reading.</p>
+      <!-- Announcements Strip -->
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 mt-6">
+        <div class="rounded-xl bg-gold-100/70 border border-gold-500/25 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
+          <span class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-navy-900 px-2.5 py-1 rounded-md bg-gold-500/25 shrink-0 w-fit">
+            <i data-lucide="megaphone" class="w-3.5 h-3.5"></i>
+            <span data-i18n="sec_announcements">Latest Announcements</span>
+          </span>
+          <div id="announcements-strip" class="flex-1 text-sm text-navy-900 truncate">Loading announcements...</div>
         </div>
-        <div class="flex flex-wrap gap-2">
-          <select id="category-filter" class="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-700">
-            <option value="">All Categories</option>
+      </div>
+
+      <!-- Home Quick Preview Sections (each heading links to its full page!) -->
+      <section class="py-14 max-w-7xl mx-auto px-4 sm:px-6">
+        <div class="flex items-end justify-between mb-6 gap-4">
+          <a href="#/explore" data-route="explore" class="group">
+            <div class="gold-rule mb-2.5"></div>
+            <h2 class="font-display text-2xl sm:text-3xl font-bold text-navy-900 group-hover:text-gold-600 transition flex items-center gap-2">
+              <span data-i18n="sec_featured">Featured &amp; Popular Books</span>
+              <i data-lucide="arrow-right" class="w-5 h-5 opacity-70 group-hover:translate-x-1 transition"></i>
+            </h2>
+          </a>
+          <a href="#/explore" data-route="explore" class="text-xs font-bold text-navy-900 hover:text-gold-600 whitespace-nowrap">View Full Catalog →</a>
+        </div>
+        <div id="home-featured-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"></div>
+      </section>
+
+      <section class="py-14 bg-[#f7f6f2] border-y border-slate-200/80">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6">
+          <div class="flex items-end justify-between mb-6 gap-4">
+            <a href="#/digital" data-route="digital" class="group">
+              <div class="gold-rule mb-2.5"></div>
+              <h2 class="font-display text-2xl sm:text-3xl font-bold text-navy-900 group-hover:text-gold-600 transition flex items-center gap-2">
+                <span data-i18n="sec_digital">Digital E-Book Collection</span>
+                <i data-lucide="arrow-right" class="w-5 h-5 opacity-70 group-hover:translate-x-1 transition"></i>
+              </h2>
+            </a>
+            <a href="#/digital" data-route="digital" class="text-xs font-bold text-navy-900 hover:text-gold-600 whitespace-nowrap">Open Reading Room →</a>
+          </div>
+          <div id="home-digital-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+        </div>
+      </section>
+      <section class="py-14 max-w-7xl mx-auto px-4 sm:px-6">
+        <div class="flex items-end justify-between mb-6 gap-4">
+          <a href="#/explore" data-route="explore" class="group">
+            <div class="gold-rule mb-2.5"></div>
+            <h2 class="font-display text-2xl sm:text-3xl font-bold text-navy-900 group-hover:text-gold-600 transition flex items-center gap-2">
+              <span data-i18n="sec_new_arrivals">New Arrivals</span>
+              <i data-lucide="arrow-right" class="w-5 h-5 opacity-70 group-hover:translate-x-1 transition"></i>
+            </h2>
+          </a>
+          <a href="#/explore" data-route="explore" class="text-xs font-bold text-navy-900 hover:text-gold-600 whitespace-nowrap">Browse All →</a>
+        </div>
+        <div id="home-arrivals-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"></div>
+      </section>
+
+      <section class="py-14 max-w-7xl mx-auto px-4 sm:px-6">
+        <div class="grid md:grid-cols-12 gap-8 hero-photo text-white rounded-3xl p-8 sm:p-10 shadow-xl overflow-hidden">
+          <div class="md:col-span-7">
+            <span class="text-xs font-bold uppercase tracking-widest text-gold-400" data-i18n="brand">Digital Angkor Library</span>
+            <h2 class="font-display text-3xl font-bold mt-2 leading-tight" data-i18n="sec_contact">Library Hours &amp; Contact</h2>
+            <p class="text-sm text-slate-200 mt-3 leading-relaxed max-w-xl" data-i18n="hero_sub">
+              Search physical books across campus shelves, read digital PDF collections online, track borrowing and reservations, and manage library operations seamlessly.
+            </p>
+          </div>
+          <div class="md:col-span-5 space-y-3 text-sm text-slate-100 bg-navy-950/60 backdrop-blur rounded-2xl p-6 border border-white/10">
+            <p class="flex items-start gap-2.5"><i data-lucide="map-pin" class="w-4 h-4 text-gold-400 shrink-0 mt-0.5"></i><span id="home-contact-address">Russian Federation Blvd, Khan Tuol Kork, Phnom Penh, Cambodia</span></p>
+            <p class="flex items-center gap-2.5"><i data-lucide="phone" class="w-4 h-4 text-gold-400 shrink-0"></i><span id="home-contact-phone">+855 23 882 100</span></p>
+            <p class="flex items-center gap-2.5"><i data-lucide="mail" class="w-4 h-4 text-gold-400 shrink-0"></i><span id="home-contact-email">library@ppu.edu.kh</span></p>
+            <p class="flex items-start gap-2.5 text-gold-100"><i data-lucide="clock" class="w-4 h-4 text-gold-400 shrink-0 mt-0.5"></i><span id="home-contact-hours">Mon–Fri: 7:30 AM – 8:00 PM | Sat: 8:00 AM – 5:00 PM | Sun: Closed</span></p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- PAGE 2: EXPLORE FULL CATALOG -->
+    <div id="view-explore" class="page-view">
+      <div class="bg-navy-900 text-white py-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6">
+          <a href="#/home" data-route="home" class="text-xs text-gold-200 hover:text-gold-400 inline-flex items-center gap-1 mb-2"><i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Back to Home</a>
+          <h1 class="font-display text-3xl sm:text-4xl font-bold">Explore Full Catalog</h1>
+          <p class="text-sm text-slate-300 mt-1">Search and filter all physical books and digital e-books in real time.</p>
+        </div>
+      </div>
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-10">
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 mb-8 flex flex-wrap gap-3 items-center">
+          <input id="explore-search-input" type="search" placeholder="Search title, author, ISBN, call number..." class="flex-1 min-w-[220px] px-4 py-2.5 text-sm border border-slate-300 rounded-xl bg-white" />
+          <select id="category-filter" class="px-3.5 py-2.5 text-xs font-medium border border-slate-300 rounded-xl bg-white"><option value="">All Categories</option></select>
+          <select id="language-filter" class="px-3.5 py-2.5 text-xs font-medium border border-slate-300 rounded-xl bg-white">
+            <option value="">All Languages</option><option value="English">English</option><option value="Khmer">Khmer</option><option value="French">French</option>
           </select>
-          <select id="language-filter" class="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-700">
-            <option value="">All Languages</option>
-            <option value="English">English</option>
-            <option value="Khmer">Khmer</option>
-            <option value="French">French</option>
-          </select>
-          <button type="button" id="reset-filters-btn" class="px-3 py-2 text-sm border border-slate-300 rounded-lg hover:bg-slate-100 text-slate-700">Reset</button>
+          <button type="button" id="reset-filters-btn" class="px-4 py-2.5 text-xs font-semibold border border-slate-300 rounded-xl bg-white hover:bg-slate-100">Reset</button>
         </div>
+        <div id="catalog-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6"></div>
       </div>
-      <div id="catalog-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-        <div class="col-span-full text-center py-12 text-slate-500 text-sm">Loading catalog...</div>
-      </div>
-    </section>
+    </div>
 
-    <!-- Physical Collection -->
-    <section id="physical" class="py-14 bg-navy-50 border-y border-slate-200">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6">
-        <h2 class="text-2xl font-bold text-navy-900 mb-1" data-i18n="sec_physical">Physical Book Collection</h2>
-        <p class="text-sm text-slate-600 mb-6">Recently added print volumes tracked by accession number, barcode, and shelf location.</p>
-        <div id="physical-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"></div>
+    <!-- PAGE 3: PHYSICAL COLLECTION -->
+    <div id="view-physical" class="page-view">
+      <div class="bg-navy-900 text-white py-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6">
+          <a href="#/home" data-route="home" class="text-xs text-gold-200 hover:text-gold-400 inline-flex items-center gap-1 mb-2"><i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Back to Home</a>
+          <h1 class="font-display text-3xl sm:text-4xl font-bold">Physical Book Collection</h1>
+          <p class="text-sm text-slate-300 mt-1">All print volumes tracked by accession number, barcode, and shelf location.</p>
+        </div>
       </div>
-    </section>
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-10">
+        <div id="physical-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6"></div>
+      </div>
+    </div>
 
-    <!-- Digital Collection -->
-    <section id="digital" class="py-14 max-w-7xl mx-auto px-4 sm:px-6">
-      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-6">
-        <div>
-          <h2 class="text-2xl font-bold text-navy-900" data-i18n="sec_digital">Digital E-Book Collection</h2>
-          <p class="text-sm text-slate-600 mt-1">Read open-access and member-authorized PDFs directly inside the integrated PDF.js reader.</p>
+    <!-- PAGE 4: DIGITAL COLLECTION -->
+    <div id="view-digital" class="page-view">
+      <div class="bg-navy-900 text-white py-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6">
+          <a href="#/home" data-route="home" class="text-xs text-gold-200 hover:text-gold-400 inline-flex items-center gap-1 mb-2"><i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Back to Home</a>
+          <h1 class="font-display text-3xl sm:text-4xl font-bold">Digital E-Book Reading Room</h1>
+          <p class="text-sm text-slate-300 mt-1">Read online inside the reader or open public external links directly.</p>
         </div>
       </div>
-      <div id="digital-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
-    </section>
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-10">
+        <div id="digital-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+      </div>
+    </div>
 
-    <!-- Categories & Authors -->
-    <section id="categories" class="py-14 bg-slate-50 border-t border-slate-200">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 grid lg:grid-cols-12 gap-10">
-        <div class="lg:col-span-7">
-          <h2 class="text-2xl font-bold text-navy-900 mb-4" data-i18n="sec_categories">Browse Categories</h2>
-          <div id="categories-list" class="flex flex-wrap gap-2.5"></div>
-        </div>
-        <div id="authors" class="lg:col-span-5">
-          <h2 class="text-2xl font-bold text-navy-900 mb-4" data-i18n="sec_authors">Featured Authors</h2>
-          <div id="authors-list" class="space-y-2.5"></div>
+    <!-- PAGE 5: CATEGORIES -->
+    <div id="view-categories" class="page-view">
+      <div class="bg-navy-900 text-white py-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6">
+          <a href="#/home" data-route="home" class="text-xs text-gold-200 hover:text-gold-400 inline-flex items-center gap-1 mb-2"><i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Back to Home</a>
+          <h1 class="font-display text-3xl sm:text-4xl font-bold">Browse by Category</h1>
+          <p class="text-sm text-slate-300 mt-1">Click any subject to open matching titles in the catalog.</p>
         </div>
       </div>
-    </section>
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-10">
+        <div id="categories-list" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+      </div>
+    </div>
 
-    <!-- About & Contact -->
-    <section id="contact" class="py-14 max-w-7xl mx-auto px-4 sm:px-6">
-      <div class="grid md:grid-cols-2 gap-8 bg-navy-900 text-white rounded-2xl p-8 sm:p-10">
-        <div>
-          <span class="text-xs font-bold uppercase tracking-wider text-gold-400">About Digital Angkor Library</span>
-          <h2 class="text-2xl font-bold mt-2">Modern Academic Stewardship</h2>
-          <p class="text-sm text-slate-200 mt-3 leading-relaxed">
-            Built to serve students, researchers, faculty, and community readers in Cambodia and worldwide, combining physical shelf inventory with secure online digital reading in both English and Khmer.
-          </p>
-        </div>
-        <div class="space-y-3 text-sm text-slate-200">
-          <h3 class="text-lg font-bold text-white" data-i18n="sec_contact">Library Hours &amp; Contact</h3>
-          <p id="contact-address">Russian Federation Blvd, Khan Tuol Kork, Phnom Penh, Cambodia</p>
-          <p id="contact-phone">+855 23 882 100</p>
-          <p id="contact-email">library@ppu.edu.kh</p>
-          <p id="contact-hours" class="text-gold-100">Mon–Fri: 7:30 AM – 8:00 PM | Sat: 8:00 AM – 5:00 PM | Sun: Closed</p>
+    <!-- PAGE 7: CONTACT & ABOUT -->
+    <div id="view-contact" class="page-view">
+      <div class="bg-navy-900 text-white py-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6">
+          <a href="#/home" data-route="home" class="text-xs text-gold-200 hover:text-gold-400 inline-flex items-center gap-1 mb-2"><i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Back to Home</a>
+          <h1 class="font-display text-3xl sm:text-4xl font-bold">About &amp; Contact</h1>
         </div>
       </div>
-    </section>
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-12">
+        <div class="grid md:grid-cols-12 gap-8 hero-photo text-white rounded-3xl p-8 sm:p-12 shadow-xl overflow-hidden">
+          <div class="md:col-span-7">
+            <span class="text-xs font-bold uppercase tracking-widest text-gold-400">About Digital Angkor Library</span>
+            <h2 class="font-display text-3xl font-bold mt-2 leading-tight">Modern Academic Stewardship</h2>
+            <p class="text-sm text-slate-200 mt-4 leading-relaxed max-w-xl">
+              Built to serve students, researchers, faculty, and community readers in Cambodia and worldwide—combining physical shelf inventory with secure online digital reading in both English and Khmer.
+            </p>
+          </div>
+          <div class="md:col-span-5 space-y-3.5 text-sm text-slate-100 bg-navy-950/55 backdrop-blur rounded-2xl p-6 border border-white/10">
+            <h3 class="font-display text-xl font-bold text-white" data-i18n="sec_contact">Library Hours &amp; Contact</h3>
+            <p class="flex items-start gap-2.5"><i data-lucide="map-pin" class="w-4 h-4 text-gold-400 shrink-0 mt-0.5"></i><span id="contact-address">Russian Federation Blvd, Khan Tuol Kork, Phnom Penh, Cambodia</span></p>
+            <p class="flex items-center gap-2.5"><i data-lucide="phone" class="w-4 h-4 text-gold-400 shrink-0"></i><span id="contact-phone">+855 23 882 100</span></p>
+            <p class="flex items-center gap-2.5"><i data-lucide="mail" class="w-4 h-4 text-gold-400 shrink-0"></i><span id="contact-email">library@ppu.edu.kh</span></p>
+            <p class="flex items-start gap-2.5 text-gold-100"><i data-lucide="clock" class="w-4 h-4 text-gold-400 shrink-0 mt-0.5"></i><span id="contact-hours">Mon–Fri: 7:30 AM – 8:00 PM | Sat: 8:00 AM – 5:00 PM | Sun: Closed</span></p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE 8: FULL DEDICATED MEMBER PROFILE & COMPLETE HISTORY -->
+    <div id="view-my-library" class="page-view">
+      <div class="bg-navy-900 text-white py-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <a href="#/home" data-route="home" class="text-xs text-gold-200 hover:text-gold-400 inline-flex items-center gap-1 mb-2"><i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Back to Home</a>
+            <h1 class="font-display text-3xl font-bold">My Library Account &amp; History</h1>
+            <p id="portal-subtitle" class="text-sm text-slate-300 mt-1">Complete member profile, borrowing loans, reservations, renewals, fines, and reading history.</p>
+          </div>
+        </div>
+      </div>
+      <div id="portal-body" class="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-6"></div>
+    </div>
+
   </main>
 
-  <footer class="bg-navy-950 text-slate-400 py-6 border-t border-white/10 text-xs">
+  <footer class="bg-navy-950 text-slate-400 py-8 border-t border-white/10 text-xs">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2">
       <span data-i18n="footer_rights">Digital Angkor Library. Built for free academic publishing.</span>
-      <span>Powered by GitHub Pages + Supabase Free Tier</span>
+      
     </div>
   </footer>
 
@@ -197,8 +343,8 @@
   <div id="book-detail-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-navy-900 text-white rounded-t-2xl">
-        <h3 class="font-bold text-base" id="detail-modal-title">Book Details</h3>
-        <button type="button" id="close-detail-modal" class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-xs">Close</button>
+        <h3 class="font-display font-bold text-lg" id="detail-modal-title">Book Details</h3>
+        <button type="button" id="close-detail-modal" class="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold">Close</button>
       </div>
       <div id="book-detail-body" class="p-6"></div>
     </div>
@@ -208,8 +354,8 @@
   <div id="auth-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden">
       <div class="bg-navy-900 text-white px-6 py-4 flex items-center justify-between">
-        <h3 class="font-bold text-base">Member Sign In / Register</h3>
-        <button type="button" id="close-auth-modal" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-xs">Close</button>
+        <h3 class="font-display font-bold text-lg">Member Sign In / Register</h3>
+        <button type="button" id="close-auth-modal" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs">Close</button>
       </div>
       <div class="p-6">
         <div class="flex border-b border-slate-200 mb-5 text-sm font-semibold">
@@ -218,60 +364,26 @@
         </div>
 
         <form id="login-form" class="space-y-4">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Email Address</label>
-            <input type="email" id="login-email" required class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-navy-700" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
-            <input type="password" id="login-password" required class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-navy-700" />
-          </div>
-          <button type="submit" class="w-full py-2.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-semibold text-sm transition">Sign In</button>
+          <div><label class="block text-xs font-semibold text-slate-700 mb-1">Email Address</label><input type="email" id="login-email" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-700 mb-1">Password</label><input type="password" id="login-password" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" /></div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-semibold text-sm transition">Sign In</button>
         </form>
 
         <form id="register-form" class="space-y-3.5 hidden">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Full Name (English)</label>
-            <input type="text" id="reg-name" required class="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Full Name (Khmer — Optional)</label>
-            <input type="text" id="reg-name-kh" class="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Phone (Optional)</label>
-            <input type="tel" id="reg-phone" class="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Email Address</label>
-            <input type="email" id="reg-email" required class="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Password (min 6 characters)</label>
-            <input type="password" id="reg-password" minlength="6" required class="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm" />
-          </div>
-          <button type="submit" class="w-full py-2.5 rounded-lg bg-gold-500 hover:bg-gold-400 text-navy-950 font-bold text-sm transition">Create Member Account</button>
+          <div><label class="block text-xs font-semibold text-slate-700 mb-1">Full Name (English)</label><input type="text" id="reg-name" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-700 mb-1">Full Name (Khmer — Optional)</label><input type="text" id="reg-name-kh" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-700 mb-1">Phone (Optional)</label><input type="tel" id="reg-phone" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-700 mb-1">Email Address</label><input type="email" id="reg-email" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-700 mb-1">Password (min 6 characters)</label><input type="password" id="reg-password" minlength="6" required class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-950 font-bold text-sm transition">Create Member Account</button>
         </form>
       </div>
-    </div>
-  </div>
-
-  <!-- Member Portal Modal -->
-  <div id="portal-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
-      <div class="bg-navy-900 text-white px-6 py-4 flex items-center justify-between">
-        <div>
-          <h3 class="font-bold text-base">My Library Portal</h3>
-          <p id="portal-subtitle" class="text-xs text-slate-300"></p>
-        </div>
-        <button type="button" id="close-portal-modal" class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-xs">Close</button>
-      </div>
-      <div id="portal-body" class="p-6 overflow-y-auto space-y-6"></div>
     </div>
   </div>
 
   <!-- External Libraries -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 
   <!-- App Modules -->
