@@ -555,13 +555,24 @@
         statusEl.textContent = "AI is generating Khmer title, category, call number, keywords & description...";
         try {
           const prompt = `You are a professional academic librarian. Return ONLY valid JSON (no markdown) with keys: title_kh, category, call_number, keywords, description for this book: Title="${title}", Author="${form.elements.author.value}", ISBN="${form.elements.isbn.value || lookupInput.value}".`;
-          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(key)}`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } })
-          });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const data = await res.json();
+          const models = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
+          let data = null;
+          let lastErr = "";
+          for (const model of models) {
+            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } })
+            });
+            if (res.ok) {
+              data = await res.json();
+              break;
+            }
+            const errJson = await res.json().catch(() => ({}));
+            lastErr = errJson.error?.message || `HTTP ${res.status}`;
+            if (res.status !== 404) break;
+          }
+          if (!data) throw new Error(lastErr || "AI request failed");
           const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
           const ai = JSON.parse(text);
           if (ai.title_kh && !form.elements.title_kh.value) form.elements.title_kh.value = ai.title_kh;
