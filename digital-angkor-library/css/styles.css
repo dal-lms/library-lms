@@ -1,0 +1,206 @@
+/* Digital Angkor Library — Refined Academic Navy & Gold Design System */
+:root {
+  --navy-950: #071422;
+  --navy-900: #0f2942;
+  --navy-800: #163859;
+  --navy-700: #1e4a73;
+  --navy-600: #286094;
+  --navy-100: #e6eef5;
+  --navy-50: #f4f7fb;
+  --gold-600: #9f7919;
+  --gold-500: #c59b27;
+  --gold-400: #dbb54c;
+  --gold-200: #f3e2ad;
+  --gold-100: #fbf4de;
+  --surface: #ffffff;
+  --surface-warm: #faf9f6;
+  --border: #e2e8f0;
+  --text-main: #0f1f30;
+  --text-muted: #526478;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: "Inter", "Noto Sans Khmer", system-ui, -apple-system, sans-serif;
+  color: var(--text-main);
+  background-color: var(--surface);
+  -webkit-font-smoothing: antialiased;
+}
+
+body.lang-kh {
+  font-family: "Noto Sans Khmer", "Inter", system-ui, -apple-system, sans-serif;
+  line-height: 1.75;
+}
+
+.font-display {
+  font-family: "Source Serif 4", "Noto Sans Khmer", Georgia, serif;
+}
+
+/* Photographic Hero with Refined Left-to-Right Navy Vignette */
+.hero-photo {
+  position: relative;
+  background-color: var(--navy-950);
+  background-image:
+    linear-gradient(100deg, rgba(7, 20, 34, 0.96) 0%, rgba(15, 41, 66, 0.88) 48%, rgba(15, 41, 66, 0.45) 100%),
+    url("../assets/hero-library.jpg");
+  background-size: cover;
+  background-position: center;
+}
+
+.admin-login-bg {
+  background-color: var(--navy-950);
+  background-image:
+    linear-gradient(135deg, rgba(7, 20, 34, 0.94) 0%, rgba(15, 41, 66, 0.82) 100%),
+    url("../assets/hero-library.jpg");
+  background-size: cover;
+  background-position: center;
+}
+
+/* Gold decorative rule */
+.gold-rule {
+  width: 44px;
+  height: 3px;
+  background: linear-gradient(90deg, var(--gold-500), var(--gold-400));
+  border-radius: 999px;
+}
+
+/* Tactile Book Jacket Card with Spine Depth */
+.book-cover-card {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease, border-color 0.28s ease;
+}
+
+.book-cover-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 20px 32px -12px rgba(15, 41, 66, 0.20), 0 4px 10px -4px rgba(15, 41, 66, 0.08);
+  border-color: rgba(197, 155, 39, 0.45);
+}
+
+.book-jacket {
+  position: relative;
+  overflow: hidden;
+}
+
+.book-jacket::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 10px;
+  background: linear-gradient(90deg, rgba(0,0,0,0.32) 0%, rgba(255,255,255,0.14) 55%, rgba(0,0,0,0.08) 100%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.badge-gold {
+  background-color: var(--gold-100);
+  color: #7d5f11;
+  border: 1px solid rgba(197, 155, 39, 0.35);
+}
+
+.badge-navy {
+  background-color: var(--navy-100);
+  color: var(--navy-900);
+  border: 1px solid rgba(15, 41, 66, 0.14);
+}
+
+.stat-glass {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 18px 40px -16px rgba(9, 25, 41, 0.22);
+}
+
+.modal-backdrop {
+  background: rgba(7, 20, 34, 0.72);
+  backdrop-filter: blur(5px);
+}
+
+/* Integrated PDF Reader */
+.pdf-reader-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #141c26;
+}
+
+.pdf-canvas-wrap {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 1.5rem;
+}
+
+#pdf-render-canvas {
+  background: #ffffff;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  max-width: 100%;
+  height: auto;
+  border-radius: 3px;
+}
+
+/* Custom thin scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #eef2f6;
+}
+::-webkit-scrollbar-thumb {
+  background: #b5c2d1;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #8799ad;
+}
+
+/* Admin Sidebar Active State */
+.admin-nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  border-left: 3px solid transparent;
+}
+
+.admin-nav-btn.active {
+  background: linear-gradient(90deg, rgba(197, 155, 39, 0.22) 0%, rgba(197, 155, 39, 0.04) 100%);
+  color: #fbf4de;
+  border-left-color: #c59b27;
+  font-weight: 600;
+}
+
+/* Toast Notifications */
+#toast-container {
+  position: fixed;
+  bottom: 1.25rem;
+  right: 1.25rem;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* Print support for Barcode Labels & Digital Member Cards */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .printable-area,
+  .printable-area * {
+    visibility: visible;
+  }
+  .printable-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    background: #fff !important;
+    padding: 1rem;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
