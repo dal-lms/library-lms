@@ -90,28 +90,24 @@ window.LMSApi = (() => {
     const idVal = String(identifier || "").trim();
     if (!idVal || !password) throw new Error("Please enter your Email or Member ID and Password.");
 
-    // Member ID login (no @ sign)
+    // Member ID login (no @ sign) — uses secure RPC so RLS protects the members table
     if (!idVal.includes("@")) {
-      const { data: member, error } = await sb
-        .from("members")
-        .select("*")
-        .ilike("membership_code", idVal)
-        .maybeSingle();
+      const { data: rpcRes, error: rpcErr } = await sb.rpc("verify_member_login", {
+        p_member_id: idVal,
+        p_password: String(password)
+      });
 
-      if (error) throw new Error(`Login check failed: ${error.message}`);
-      if (!member) throw new Error("Member ID not found. Please check your card ID.");
-      if (String(member.status || "Active").toLowerCase() !== "active") {
-        throw new Error(`This member account is currently ${member.status}. Contact the library desk.`);
+      if (rpcErr) {
+        if (String(rpcErr.message || "").includes("verify_member_login")) {
+          throw new Error("Member ID login setup is missing. Please run sql/006_member_login_rpc.sql in Supabase SQL Editor.");
+        }
+        throw new Error(`Login check failed: ${rpcErr.message}`);
       }
-      if (!member.login_password) {
-        throw new Error("No password is set for this Member ID yet. Please ask the library desk to generate one.");
-      }
-      if (String(member.login_password) !== String(password)) {
-        throw new Error("Incorrect password for this Member ID.");
+      if (!rpcRes?.ok || !rpcRes?.member) {
+        throw new Error(rpcRes?.error || "Member ID not found. Please check your card ID.");
       }
 
-      const safeMember = { ...member };
-      delete safeMember.login_password;
+      const safeMember = { ...rpcRes.member };
       localStorage.setItem(MEMBER_SESSION_KEY, JSON.stringify({ member: safeMember, signed_in_at: new Date().toISOString() }));
       currentSession = null;
       currentMember = safeMember;
