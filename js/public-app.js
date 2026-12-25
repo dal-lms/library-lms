@@ -878,25 +878,6 @@
         </div>
       </div>
 
-      <!-- Quick Read Digital E-Books for Members -->
-      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="font-display font-bold text-navy-900 text-sm">Digital E-Books Available to Read (${allDigital.length})</h3>
-          <a href="#/digital" data-route="digital" class="text-xs font-semibold text-navy-900 hover:text-gold-600">Open Full Reading Room →</a>
-        </div>
-        ${allDigital.length ? `<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          ${allDigital.slice(0, 6).map((d) => `
-            <div class="p-3 rounded-xl bg-navy-50 border border-navy-100 flex items-center justify-between gap-2 text-xs">
-              <div class="min-w-0">
-                <div class="font-bold text-navy-900 truncate">${escapeHtml(d.title)}</div>
-                <div class="text-[11px] text-slate-500">${escapeHtml(d.access_level || "Public")} · ${escapeHtml(d.file_format || "PDF")}</div>
-              </div>
-              <button type="button" data-resume-read="${escapeHtml(d.id)}" class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-semibold shrink-0">Read Online</button>
-            </div>
-          `).join("")}
-        </div>` : `<p class="text-xs text-slate-500">No digital e-books published yet.</p>`}
-      </div>
-
       <!-- Digital Reading History & Saved List -->
       <div class="grid lg:grid-cols-2 gap-6">
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">

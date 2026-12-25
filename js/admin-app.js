@@ -884,7 +884,7 @@
           <form id="checkout-form" class="space-y-4 text-xs">
             <div>
               <label class="font-semibold text-slate-700">1. Search Member (Name or ID Card / Code)</label>
-              <input id="circ-member-search" type="search" placeholder="Type member name or DAL-M-..." class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-xl"/>
+              <input id="circ-member-search" type="search" placeholder="Type member name or DAL-..." class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-xl"/>
               <select id="circ-member-select" name="member_id" required class="w-full mt-2 px-3 py-2 border border-slate-300 rounded-xl bg-slate-50"></select>
             </div>
             <div>

@@ -146,7 +146,7 @@ window.LMSApi = (() => {
         status: "Active"
       }, { onConflict: "id" });
 
-      const code = `DAL-M-${String(Date.now()).slice(-6)}`;
+      const code = `DAL-${String(Date.now()).slice(-5).padStart(5, "0")}`;
       await sb.from("members").insert({
         user_id: data.user.id,
         membership_code: code,

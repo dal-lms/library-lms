@@ -59,7 +59,7 @@ window.LMSPdfReader = (() => {
           <iframe id="pdf-fallback-frame" title="Digital Resource Preview" class="hidden w-full h-full min-h-[75vh] bg-white rounded shadow-xl border-0"></iframe>
         </div>
         <div class="px-4 py-1.5 bg-[#071422] text-slate-300 text-[11px] flex items-center justify-between border-t border-white/10">
-          <span id="pdf-progress-status">Reading progress saves automatically for signed-in members.</span>
+          <span id="pdf-progress-status"></span>
           <span id="pdf-bookmarks-bar" class="flex items-center gap-1.5 overflow-x-auto max-w-[55%]"></span>
         </div>
       </div>
