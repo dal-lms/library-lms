@@ -218,11 +218,45 @@
     window.lucide?.createIcons();
   }
 
-  function generate6CharPassword() {
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    let pw = "";
-    for (let i = 0; i < 6; i++) pw += chars[Math.floor(Math.random() * chars.length)];
-    return pw;
+  function generateStrongPassword(len = 10) {
+    const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+    const lower = "abcdefghijkmnpqrstuvwxyz";
+    const digits = "23456789";
+    const symbols = "@#$%&*!";
+    const all = upper + lower + digits + symbols;
+    const pick = (set) => {
+      if (window.crypto?.getRandomValues) {
+        const arr = new Uint32Array(1);
+        window.crypto.getRandomValues(arr);
+        return set[arr[0] % set.length];
+      }
+      return set[Math.floor(Math.random() * set.length)];
+    };
+    const chars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+    for (let i = chars.length; i < len; i++) chars.push(pick(all));
+    // Shuffle
+    for (let i = chars.length - 1; i > 0; i--) {
+      let j = Math.floor(Math.random() * (i + 1));
+      if (window.crypto?.getRandomValues) {
+        const arr = new Uint32Array(1);
+        window.crypto.getRandomValues(arr);
+        j = arr[0] % (i + 1);
+      }
+      [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+    return chars.join("");
+  }
+
+  function nextSequentialMemberId() {
+    let maxNum = 0;
+    for (const m of state.members || []) {
+      const match = String(m.membership_code || "").trim().match(/^DAL-(\d{1,6})$/i);
+      if (match) {
+        const n = parseInt(match[1], 10);
+        if (!Number.isNaN(n) && n > maxNum) maxNum = n;
+      }
+    }
+    return `DAL-${String(maxNum + 1).padStart(5, "0")}`;
   }
 
   function renderDashboard(el) {
@@ -1201,16 +1235,15 @@
     renderRows();
 
     el.querySelector("#btn-add-member").addEventListener("click", () => {
-      const randCode = String(Math.floor(100000 + Math.random() * 900000));
-      const autoMemberId = `DAL-M-${randCode}`;
-      const autoPassword = generate6CharPassword();
+      const autoMemberId = nextSequentialMemberId();
+      const autoPassword = generateStrongPassword(10);
       openModal("Add New Member (Auto-Generated Login)", `
         <form id="new-member-form" class="grid sm:grid-cols-2 gap-3 text-xs">
           <div class="sm:col-span-2 p-3 rounded-xl bg-gold-100/80 border border-gold-500/30 text-navy-900">
             <strong>System-Generated Member Login:</strong> A unique Member ID and password are ready below. You can print or copy the slip right after saving.
           </div>
           <div><label class="font-semibold">Auto Member ID *</label><input name="membership_code" required value="${autoMemberId}" class="w-full mt-1 px-3 py-2 border rounded-lg font-mono font-bold bg-slate-50"/></div>
-          <div><label class="font-semibold">Auto Login Password (6 chars) *</label><input name="login_password" required value="${autoPassword}" ${api.isSuperAdmin() ? "" : "readonly"} class="w-full mt-1 px-3 py-2 border rounded-lg font-mono font-bold bg-slate-50"/></div>
+          <div><label class="font-semibold">Strong Auto Password (ready to login) *</label><input name="login_password" required value="${autoPassword}" ${api.isSuperAdmin() ? "" : "readonly"} class="w-full mt-1 px-3 py-2 border rounded-lg font-mono font-bold bg-slate-50"/></div>
           <div><label class="font-semibold">Full Name (English) *</label><input name="name_en" required placeholder="Full Name (English)" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
           <div><label class="font-semibold">Full Name (Khmer)</label><input name="name_kh" placeholder="Full Name (Khmer)" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
           <div><label class="font-semibold">Student / Staff ID Card</label><input name="student_staff_id" placeholder="Optional ID card number" class="w-full mt-1 px-3 py-2 border rounded-lg font-mono"/></div>
@@ -1223,6 +1256,8 @@
       document.getElementById("new-member-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const payload = Object.fromEntries(new FormData(e.target).entries());
+        payload.membership_code = String(payload.membership_code || "").trim();
+        payload.login_password = String(payload.login_password || "").trim();
         payload.status = "Active";
         const { error } = await api.getClient().from("members").insert(payload);
         if (error) {
@@ -1877,7 +1912,7 @@
     });
 
     el.querySelector("#btn-enroll-staff")?.addEventListener("click", () => {
-      const autoPw = generate6CharPassword();
+      const autoPw = generateStrongPassword(12);
       openModal("Enroll New Staff Account", `
         <form id="enroll-staff-form" class="space-y-3 text-xs">
           <div class="p-3 rounded-xl bg-gold-100/80 border border-gold-500/30 text-navy-900">
@@ -1888,7 +1923,7 @@
           <div><label class="font-semibold">Role *</label><select name="role" class="w-full mt-1 px-3 py-2 border rounded-lg">
             <option>Librarian</option><option>Admin</option><option>Super Administrator</option><option>Member</option>
           </select></div>
-          <div><label class="font-semibold">Auto-Generated Password (6 chars) *</label><input name="password" required value="${autoPw}" class="w-full mt-1 px-3 py-2 border rounded-lg font-mono font-bold bg-slate-50"/></div>
+          <div><label class="font-semibold">Strong Auto Password (12 chars) *</label><input name="password" required value="${autoPw}" class="w-full mt-1 px-3 py-2 border rounded-lg font-mono font-bold bg-slate-50"/></div>
           <button type="submit" class="w-full py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold">Enroll Staff &amp; Show Login Slip</button>
         </form>
       `);

@@ -667,16 +667,34 @@
       showToast("Please sign in with an active member account to reserve a book.", "warning");
       return;
     }
+    const sb = api.getClient();
+    const memberId = api.getMember().id;
     try {
-      await api.getClient().from("reservations").insert({
-        member_id: api.getMember().id,
-        book_id: bookId,
-        request_date: new Date().toISOString().slice(0, 10),
-        status: "Pending"
-      });
-      showToast("Reservation submitted! Check My Library for updates.", "success");
+      if (api.isMemberIdSession && api.isMemberIdSession()) {
+        const { data: rpcRes, error: rpcErr } = await sb.rpc("create_member_reservation", {
+          p_member_id: memberId,
+          p_book_id: bookId
+        });
+        if (rpcErr) {
+          throw new Error(rpcErr.message.includes("create_member_reservation")
+            ? "Reservation setup needed: run sql/007_v12_member_portal_and_reservations.sql in Supabase."
+            : rpcErr.message);
+        }
+        if (!rpcRes?.ok) {
+          throw new Error(rpcRes?.error || "Could not submit reservation.");
+        }
+      } else {
+        const { error } = await sb.from("reservations").insert({
+          member_id: memberId,
+          book_id: bookId,
+          request_date: new Date().toISOString().slice(0, 10),
+          status: "Pending"
+        });
+        if (error) throw error;
+      }
+      showToast("Reservation submitted! Now visible to Admin under Books on Hold.", "success");
     } catch (err) {
-      showToast(err.message, "error");
+      showToast(err.message || "Reservation failed.", "error");
     }
   }
 
@@ -685,12 +703,24 @@
       document.getElementById("auth-modal").classList.remove("hidden");
       return;
     }
+    const sessionUserId = api.getSession()?.user?.id || null;
+    if (!sessionUserId && api.getMember()?.id) {
+      const key = `dal_member_reading_list_${api.getMember().id}`;
+      const list = JSON.parse(localStorage.getItem(key) || "[]");
+      if (!list.includes(String(bookId))) {
+        list.push(String(bookId));
+        localStorage.setItem(key, JSON.stringify(list));
+      }
+      showToast("Saved to your reading list.", "success");
+      return;
+    }
     try {
-      await api.getClient().from("reading_lists").upsert({
-        user_id: api.getSession().user.id,
+      const { error } = await api.getClient().from("reading_lists").upsert({
+        user_id: sessionUserId,
         book_id: bookId,
         list_name: "My Reading List"
       }, { onConflict: "user_id,book_id,list_name" });
+      if (error) throw error;
       showToast("Saved to your reading list.", "success");
     } catch (err) {
       showToast(err.message, "error");
@@ -709,24 +739,53 @@
     body.innerHTML = `<div class="text-sm text-slate-500 py-8">Loading your full profile and library history...</div>`;
 
     const sb = api.getClient();
-    const userId = api.getSession().user.id;
-    const memberId = member?.id;
+    const userId = api.getSession()?.user?.id || null;
+    const memberId = member?.id || null;
 
-    const [txnsRes, resvRes, renRes, finesRes, progRes, listRes] = await Promise.all([
-      memberId ? sb.from("borrowing_transactions").select("*").eq("member_id", memberId).order("created_at", { ascending: false }) : { data: [] },
-      memberId ? sb.from("reservations").select("*").eq("member_id", memberId).order("created_at", { ascending: false }) : { data: [] },
-      memberId ? sb.from("renewals").select("*").eq("member_id", memberId).order("created_at", { ascending: false }) : { data: [] },
-      memberId ? sb.from("fines").select("*").eq("member_id", memberId).order("created_at", { ascending: false }) : { data: [] },
-      sb.from("reading_progress").select("*").eq("user_id", userId).order("updated_at", { ascending: false }),
-      sb.from("reading_lists").select("*").eq("user_id", userId).order("created_at", { ascending: false })
-    ]);
-
-    const txns = txnsRes.data || [];
-    const resvs = resvRes.data || [];
-    const renewals = renRes.data || [];
-    const fines = finesRes.data || [];
-    const progs = progRes.data || [];
-    const savedList = listRes.data || [];
+    let txns = [], resvs = [], renewals = [], fines = [], progs = [], savedList = [];
+    try {
+      if (!userId && memberId) {
+        const { data: rpcRes, error: rpcErr } = await sb.rpc("get_member_portal_data", { p_member_id: memberId });
+        if (!rpcErr && rpcRes?.ok) {
+          txns = rpcRes.txns || [];
+          resvs = rpcRes.reservations || [];
+          renewals = rpcRes.renewals || [];
+          fines = rpcRes.fines || [];
+        } else {
+          // Graceful fallback if RPC not yet installed
+          const [tR, rR, nR, fR] = await Promise.all([
+            sb.from("borrowing_transactions").select("*").eq("member_id", memberId).order("created_at", { ascending: false }),
+            sb.from("reservations").select("*").eq("member_id", memberId).order("created_at", { ascending: false }),
+            sb.from("renewals").select("*").eq("member_id", memberId).order("created_at", { ascending: false }),
+            sb.from("fines").select("*").eq("member_id", memberId).order("created_at", { ascending: false })
+          ]);
+          txns = tR.data || [];
+          resvs = rR.data || [];
+          renewals = nR.data || [];
+          fines = fR.data || [];
+        }
+        const localIds = JSON.parse(localStorage.getItem(`dal_member_reading_list_${memberId}`) || "[]");
+        savedList = localIds.map((bid) => ({ book_id: bid }));
+      } else {
+        const [txnsRes, resvRes, renRes, finesRes, progRes, listRes] = await Promise.all([
+          memberId ? sb.from("borrowing_transactions").select("*").eq("member_id", memberId).order("created_at", { ascending: false }) : { data: [] },
+          memberId ? sb.from("reservations").select("*").eq("member_id", memberId).order("created_at", { ascending: false }) : { data: [] },
+          memberId ? sb.from("renewals").select("*").eq("member_id", memberId).order("created_at", { ascending: false }) : { data: [] },
+          memberId ? sb.from("fines").select("*").eq("member_id", memberId).order("created_at", { ascending: false }) : { data: [] },
+          userId ? sb.from("reading_progress").select("*").eq("user_id", userId).order("updated_at", { ascending: false }) : { data: [] },
+          userId ? sb.from("reading_lists").select("*").eq("user_id", userId).order("created_at", { ascending: false }) : { data: [] }
+        ]);
+        txns = txnsRes.data || [];
+        resvs = resvRes.data || [];
+        renewals = renRes.data || [];
+        fines = finesRes.data || [];
+        progs = progRes.data || [];
+        savedList = listRes.data || [];
+      }
+    } catch (err) {
+      console.error("Portal load error:", err);
+      showToast("Some history could not load: " + (err.message || "Unknown error"), "warning");
+    }
 
     const activeLoans = txns.filter((t) => String(t.status).toLowerCase() === "borrowed").length;
     const returnedLoans = txns.filter((t) => String(t.status).toLowerCase() === "returned").length;
@@ -817,6 +876,25 @@
           <h3 class="font-display font-bold text-navy-900 text-sm mb-3">Fines &amp; Payments (${fines.length})</h3>
           ${fines.length ? `<div class="space-y-2">${fines.map((f) => `<div class="p-3 rounded-xl bg-slate-50 text-xs flex justify-between"><div><div class="font-semibold">${escapeHtml(f.fine_type || "Fine")}</div><div class="text-slate-500">${formatCurrency(f.amount_usd, settings?.khr_rate).both}</div></div><span class="font-semibold">${escapeHtml(f.status)}</span></div>`).join("")}</div>` : `<p class="text-xs text-slate-500">No fines recorded.</p>`}
         </div>
+      </div>
+
+      <!-- Quick Read Digital E-Books for Members -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-display font-bold text-navy-900 text-sm">Digital E-Books Available to Read (${allDigital.length})</h3>
+          <a href="#/digital" data-route="digital" class="text-xs font-semibold text-navy-900 hover:text-gold-600">Open Full Reading Room →</a>
+        </div>
+        ${allDigital.length ? `<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          ${allDigital.slice(0, 6).map((d) => `
+            <div class="p-3 rounded-xl bg-navy-50 border border-navy-100 flex items-center justify-between gap-2 text-xs">
+              <div class="min-w-0">
+                <div class="font-bold text-navy-900 truncate">${escapeHtml(d.title)}</div>
+                <div class="text-[11px] text-slate-500">${escapeHtml(d.access_level || "Public")} · ${escapeHtml(d.file_format || "PDF")}</div>
+              </div>
+              <button type="button" data-resume-read="${escapeHtml(d.id)}" class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-semibold shrink-0">Read Online</button>
+            </div>
+          `).join("")}
+        </div>` : `<p class="text-xs text-slate-500">No digital e-books published yet.</p>`}
       </div>
 
       <!-- Digital Reading History & Saved List -->
