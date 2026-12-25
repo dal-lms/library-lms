@@ -96,9 +96,15 @@
       const q = document.getElementById("hero-search-input").value;
       const type = document.getElementById("hero-search-filter").value;
       document.getElementById("explore-search-input").value = q;
-      if (type === "digital") navigate("digital");
-      else if (type === "physical") navigate("physical");
-      else {
+      const digInp = document.getElementById("digital-search-input");
+      if (digInp) digInp.value = q;
+      if (type === "digital") {
+        renderDigitalSection();
+        navigate("digital");
+      } else if (type === "physical") {
+        renderPhysicalSection(q);
+        navigate("physical");
+      } else {
         renderCatalog();
         navigate("explore");
       }
@@ -121,6 +127,12 @@
     });
     document.getElementById("category-filter").addEventListener("change", renderCatalog);
     document.getElementById("language-filter").addEventListener("change", renderCatalog);
+    document.getElementById("digital-search-input")?.addEventListener("input", () => renderDigitalSection());
+    document.getElementById("digital-reset-btn")?.addEventListener("click", () => {
+      const inp = document.getElementById("digital-search-input");
+      if (inp) inp.value = "";
+      renderDigitalSection();
+    });
     document.getElementById("reset-filters-btn").addEventListener("click", () => {
       document.getElementById("explore-search-input").value = "";
       document.getElementById("category-filter").value = "";
@@ -287,7 +299,7 @@
 
     return `
       <article data-open-book="${escapeHtml(book.id)}" class="book-cover-card bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col cursor-pointer">
-        <div class="h-56 book-jacket relative bg-navy-900">
+        <div class="aspect-[2/3] book-jacket relative bg-navy-900">
           ${coverHtml}
           <span class="absolute top-2.5 right-2.5 z-10 px-2.5 py-0.5 rounded-full text-[10px] font-bold shadow ${stats.available > 0 ? "bg-emerald-600 text-white" : hasDigital ? "bg-gold-500 text-navy-950" : "bg-slate-800/90 text-slate-100"}">
             ${stats.available > 0 ? `${stats.available} Available` : hasDigital ? "E-Book Ready" : stats.total > 0 ? "All Borrowed" : "Cataloged"}
@@ -307,30 +319,47 @@
   }
 
   function renderDigitalCard(d) {
-    const level = d.access_level || "Public";
-    const isPublic = level.toLowerCase() === "public";
-    const canAccess = isPublic || api.isAuthenticated();
-    const externalUrl = safeUrl(d.resource_url);
+    const level = String(d.access_level || "Public").trim();
+    const levelLow = level.toLowerCase();
+    const isPublic = levelLow === "public";
+    const isStaffOnly = levelLow === "admin only" || levelLow === "private";
+    const canAccess = api.canAccessDigital ? api.canAccessDigital(d) : (isPublic || (api.isAuthenticated() && !isStaffOnly));
+
+    let actionBtn = "";
+    if (canAccess) {
+      actionBtn = `<button type="button" data-read-digital="${escapeHtml(d.id)}" class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold">${i18n.t("btn_read")}</button>`;
+    } else if (isStaffOnly) {
+      actionBtn = `<span class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold">Admin Only</span>`;
+    } else if (!api.isAuthenticated()) {
+      actionBtn = `<button type="button" data-prompt-login class="px-3 py-1.5 rounded-lg bg-gold-100 text-navy-900 border border-gold-500/40 text-xs font-semibold">Sign in to Read</button>`;
+    } else {
+      actionBtn = `<span class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold">${escapeHtml(level)} Only</span>`;
+    }
+
+    const linkedBook = d.book_id ? allBooks.find((b) => b.id === d.book_id) : null;
+    const rawCover = d.cover_url || linkedBook?.cover_url || "";
+    const digCoverHtml = rawCover
+      ? `<img src="${escapeHtml(safeUrl(rawCover))}" alt="${escapeHtml(d.title)}" class="w-full h-full object-cover" loading="lazy"/>`
+      : coverPlaceholder(d.title, linkedBook?.author || d.category || "Digital E-Book", true);
 
     return `
-      <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between shadow-sm hover:shadow-md transition">
-        <div>
-          <div class="flex items-center justify-between gap-2 mb-3">
-            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${isPublic ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "badge-gold"}">${escapeHtml(level)}</span>
-            <span class="text-[11px] font-medium text-slate-500">${escapeHtml(d.file_format || "PDF")}</span>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col justify-between shadow-sm hover:shadow-md transition">
+        <div class="flex gap-4">
+          <div class="w-24 sm:w-28 aspect-[2/3] book-jacket rounded-xl overflow-hidden bg-navy-900 shrink-0 shadow">
+            ${digCoverHtml}
           </div>
-          <h3 class="font-display font-bold text-navy-900 text-lg leading-snug">${escapeHtml(d.title)}</h3>
-          <p class="text-xs text-slate-600 mt-2 line-clamp-2">${escapeHtml(d.description || d.category || "Digital academic resource")}</p>
+          <div class="min-w-0 flex-1 flex flex-col">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${isPublic ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : isStaffOnly ? "bg-rose-50 text-rose-700 border border-rose-200" : "badge-gold"}">${escapeHtml(level)}</span>
+              <span class="text-[11px] font-medium text-slate-500">${escapeHtml(d.file_format || "PDF")}</span>
+            </div>
+            <h3 class="font-display font-bold text-navy-900 text-base leading-snug line-clamp-2">${escapeHtml(d.title)}</h3>
+            <p class="text-xs text-slate-600 mt-1.5 line-clamp-3">${escapeHtml(d.description || d.category || "Digital academic resource")}</p>
+          </div>
         </div>
-        <div class="mt-5 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
           <span class="text-[11px] font-medium text-slate-500">${escapeHtml(d.category || "General")}</span>
-          <div class="flex items-center gap-1.5">
-
-            ${canAccess
-              ? `<button type="button" data-read-digital="${escapeHtml(d.id)}" class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold">${i18n.t("btn_read")}</button>`
-              : `<button type="button" data-prompt-login class="px-3 py-1.5 rounded-lg bg-gold-100 text-navy-900 border border-gold-500/40 text-xs font-semibold">Sign in to Read</button>`
-            }
-          </div>
+          <div class="flex items-center gap-1.5">${actionBtn}</div>
         </div>
       </div>
     `;
@@ -399,9 +428,44 @@
       banner.innerHTML = "";
     }
 
+    // Also search digital e-books so unified search covers both books & e-books
+    const matchedDigital = allDigital.filter((d) => {
+      if (cat && d.category && d.category !== cat) return false;
+      if (aiRankedIds && aiRankedIds.length) {
+        return d.book_id && aiRankedIds.includes(String(d.book_id));
+      }
+      if (q) {
+        const linkedBook = d.book_id ? allBooks.find((b) => b.id === d.book_id) : null;
+        const hay = `${d.title || ""} ${d.category || ""} ${d.description || ""} ${d.access_level || ""} ${linkedBook?.author || ""} ${linkedBook?.title || ""}`.toLowerCase();
+        return hay.includes(q);
+      }
+      return false;
+    });
+
     const grid = document.getElementById("catalog-grid");
-    grid.innerHTML = filtered.map(renderBookCard).join("") || `<div class="col-span-full text-center py-10 text-slate-500 bg-slate-50 rounded-xl border border-slate-200 text-sm">No matching books found. Try clicking <strong>AI Search</strong> for broader recommendations.</div>`;
+    if (filtered.length) {
+      grid.innerHTML = filtered.map(renderBookCard).join("");
+    } else if (!matchedDigital.length) {
+      grid.innerHTML = `<div class="col-span-full text-center py-10 text-slate-500 bg-slate-50 rounded-xl border border-slate-200 text-sm">No matching books or e-books found. Try clicking <strong>AI Search</strong> for broader recommendations.</div>`;
+    } else {
+      grid.innerHTML = `<div class="col-span-full text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-200 px-4 py-3">No physical catalog titles matched directly — see matching <strong>Digital E-Books</strong> below.</div>`;
+    }
     wireBookAndDigitalButtons(grid);
+
+    const digWrap = document.getElementById("catalog-digital-results");
+    const digGrid = document.getElementById("catalog-digital-grid");
+    const digCount = document.getElementById("catalog-digital-count");
+    if (digWrap && digGrid && digCount) {
+      if (matchedDigital.length) {
+        digWrap.classList.remove("hidden");
+        digCount.textContent = String(matchedDigital.length);
+        digGrid.innerHTML = matchedDigital.map(renderDigitalCard).join("");
+        wireBookAndDigitalButtons(digGrid);
+      } else {
+        digWrap.classList.add("hidden");
+        digGrid.innerHTML = "";
+      }
+    }
   }
 
   async function runAiSearch(rawQuery) {
@@ -484,16 +548,29 @@
     renderCatalog();
   }
 
-  function renderPhysicalSection() {
-    const physicalBooks = allBooks.filter((b) => allCopies.some((c) => c.book_id === b.id));
+  function renderPhysicalSection(query = "") {
+    const q = String(query || "").trim().toLowerCase();
+    const physicalBooks = allBooks.filter((b) => {
+      if (!allCopies.some((c) => c.book_id === b.id)) return false;
+      if (!q) return true;
+      const hay = `${b.title || ""} ${b.title_kh || ""} ${b.author || ""} ${b.isbn || ""} ${b.category || ""} ${b.keywords || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
     const el = document.getElementById("physical-grid");
-    el.innerHTML = physicalBooks.map(renderBookCard).join("") || `<div class="col-span-full text-sm text-slate-500">No physical copies registered yet.</div>`;
+    el.innerHTML = physicalBooks.map(renderBookCard).join("") || `<div class="col-span-full text-sm text-slate-500">No matching physical books found.</div>`;
     wireBookAndDigitalButtons(el);
   }
 
   function renderDigitalSection() {
+    const q = (document.getElementById("digital-search-input")?.value || "").trim().toLowerCase();
+    const filtered = allDigital.filter((d) => {
+      if (!q) return true;
+      const linkedBook = d.book_id ? allBooks.find((b) => b.id === d.book_id) : null;
+      const hay = `${d.title || ""} ${d.category || ""} ${d.description || ""} ${d.access_level || ""} ${linkedBook?.author || ""} ${linkedBook?.title || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
     const el = document.getElementById("digital-grid");
-    el.innerHTML = allDigital.map(renderDigitalCard).join("") || `<div class="col-span-full text-sm text-slate-500">No digital e-books published yet.</div>`;
+    el.innerHTML = filtered.map(renderDigitalCard).join("") || `<div class="col-span-full text-sm text-slate-500">No matching digital e-books found.</div>`;
     wireBookAndDigitalButtons(el);
   }
 
@@ -577,7 +654,7 @@
       <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-10">
         <div class="grid md:grid-cols-12 gap-8 items-start">
           <div class="md:col-span-4 lg:col-span-3">
-            <div class="aspect-[3/4] book-jacket rounded-2xl overflow-hidden shadow-lg bg-navy-900">
+            <div class="aspect-[2/3] book-jacket rounded-2xl overflow-hidden shadow-lg bg-navy-900">
               ${book.cover_url ? `<img src="${escapeHtml(safeUrl(book.cover_url))}" class="w-full h-full object-cover" alt="${escapeHtml(displayTitle)}"/>` : coverPlaceholder(displayTitle, book.author, linkedDigital.length > 0 && copies.length === 0)}
             </div>
             <div class="mt-4 flex flex-col gap-2">

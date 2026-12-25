@@ -769,6 +769,33 @@
     });
   }
 
+  async function findBookCoverUrl(query) {
+    const q = String(query || "").trim();
+    if (!q) return "";
+    // 1) Try Open Library Search API (free, no key)
+    try {
+      const r = await fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=5`);
+      if (r.ok) {
+        const data = await r.json();
+        const doc = (data.docs || []).find((d) => d.cover_i);
+        if (doc?.cover_i) {
+          return `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg`;
+        }
+      }
+    } catch {}
+    // 2) Fallback to Google Books API (free, no key)
+    try {
+      const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=5`);
+      if (r.ok) {
+        const data = await r.json();
+        const item = (data.items || []).find((i) => i.volumeInfo?.imageLinks?.thumbnail);
+        const url = item?.volumeInfo?.imageLinks?.thumbnail;
+        if (url) return url.replace(/^http:\/\//i, "https://").replace("&edge=curl", "");
+      }
+    } catch {}
+    return "";
+  }
+
   function renderDigital(el) {
     el.innerHTML = `
       <div class="flex items-center justify-between mb-4">
@@ -782,13 +809,19 @@
           </thead>
           <tbody>
             ${state.digital.map((d) => `<tr class="border-t border-slate-100">
-              <td class="p-3 font-semibold text-navy-900">${escapeHtml(d.title)}</td>
+              <td class="p-3 font-semibold text-navy-900">
+                <div class="flex items-center gap-2.5">
+                  ${d.cover_url ? `<img src="${escapeHtml(window.LMSUtils.safeUrl(d.cover_url))}" alt="" class="w-8 h-12 object-cover rounded border border-slate-200 shrink-0 bg-slate-100"/>` : `<div class="w-8 h-12 rounded border border-dashed border-slate-300 bg-slate-50 shrink-0 flex items-center justify-center text-[9px] text-slate-400">PDF</div>`}
+                  <span>${escapeHtml(d.title)}</span>
+                </div>
+              </td>
               <td class="p-3">${escapeHtml(d.category || "—")}</td>
               <td class="p-3">${escapeHtml(d.access_level || "Public")}</td>
               <td class="p-3">${d.storage_path ? "Supabase Storage" : "External URL"}</td>
-              <td class="p-3 text-right space-x-1">
-                <button type="button" data-preview-pdf="${escapeHtml(d.id)}" class="px-2 py-1 rounded bg-navy-50 text-navy-900 font-semibold">Read</button>
-                <button type="button" data-del-digital="${escapeHtml(d.id)}" class="px-2 py-1 rounded bg-rose-50 text-rose-700 font-semibold">Delete</button>
+              <td class="p-3 text-right whitespace-nowrap space-x-1">
+                <button type="button" data-preview-pdf="${escapeHtml(d.id)}" class="px-2 py-1 rounded bg-navy-50 text-navy-900 hover:bg-navy-100 font-semibold">Read</button>
+                <button type="button" data-edit-digital="${escapeHtml(d.id)}" class="px-2 py-1 rounded bg-sky-50 text-sky-700 hover:bg-sky-100 font-semibold">Edit</button>
+                <button type="button" data-del-digital="${escapeHtml(d.id)}" class="px-2 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold">Delete</button>
               </td>
             </tr>`).join("")}
           </tbody>
@@ -802,7 +835,7 @@
           <div><label class="font-semibold">Title *</label><input name="title" required class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
           <div class="grid sm:grid-cols-2 gap-3">
             <div><label class="font-semibold">Category</label><input name="category" placeholder="E-Book" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
-            <div><label class="font-semibold">Access Level</label><select name="access_level" class="w-full mt-1 px-3 py-2 border rounded-lg"><option>Public</option><option>Members Only</option><option>Restricted</option><option>Admin Only</option></select></div>
+            <div><label class="font-semibold">Access Level</label><select name="access_level" class="w-full mt-1 px-3 py-2 border rounded-lg"><option>Public</option><option>Members Only</option><option>Student</option><option>Faculty</option><option>Staff</option><option>Restricted</option><option>Admin Only</option></select></div>
           </div>
           <div><label class="font-semibold">Link to Catalog Book (optional)</label>
             <select name="book_id" class="w-full mt-1 px-3 py-2 border rounded-lg">
@@ -811,12 +844,32 @@
             </select>
           </div>
           <div><label class="font-semibold">Upload PDF File (stored privately in Supabase Storage)</label><input id="digital-pdf-file" type="file" accept="application/pdf" class="w-full mt-1 text-xs"/></div>
+          <div>
+            <label class="font-semibold">Cover Image URL (optional)</label>
+            <div class="flex gap-2 mt-1">
+              <input id="add-dig-cover" name="cover_url" type="url" placeholder="https://... (or click Find Cover)" class="flex-1 px-3 py-2 border rounded-lg"/>
+              <button type="button" id="btn-find-dig-cover" class="px-3 py-2 rounded-lg bg-gold-500 hover:bg-gold-400 text-navy-950 font-bold whitespace-nowrap">Find Cover</button>
+            </div>
+            <img id="add-dig-cover-preview" class="hidden mt-2 w-16 h-24 object-cover rounded-lg border border-slate-200" alt="Cover preview"/>
+          </div>
           <div><label class="font-semibold">Or External PDF URL</label><input name="resource_url" type="url" placeholder="https://..." class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
           <div><label class="font-semibold">Description</label><textarea name="description" rows="2" class="w-full mt-1 px-3 py-2 border rounded-lg"></textarea></div>
           <label class="flex items-center gap-2"><input type="checkbox" name="allow_download" /> Allow authorized download button</label>
           <button type="submit" class="w-full py-2.5 rounded-lg bg-navy-900 text-white font-semibold">Save Digital Resource</button>
         </form>
       `);
+      document.getElementById("btn-find-dig-cover")?.addEventListener("click", async () => {
+        const title = document.querySelector('#new-digital-form [name="title"]')?.value || "";
+        if (!title.trim()) { showToast("Enter the E-Book title first.", "warning"); return; }
+        showToast("Searching Open Library & Google Books for cover...", "info");
+        const url = await findBookCoverUrl(title);
+        if (!url) { showToast("No cover found automatically. You can paste a cover URL manually.", "warning"); return; }
+        document.getElementById("add-dig-cover").value = url;
+        const prev = document.getElementById("add-dig-cover-preview");
+        prev.src = url;
+        prev.classList.remove("hidden");
+        showToast("Book cover found!", "success");
+      });
       document.getElementById("new-digital-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
@@ -836,6 +889,7 @@
             category: fd.get("category") || "E-Book",
             access_level: fd.get("access_level") || "Public",
             book_id: fd.get("book_id") || null,
+            cover_url: String(fd.get("cover_url") || "").trim() || null,
             resource_url: fd.get("resource_url") || null,
             storage_path: storagePath,
             file_format: "PDF",
@@ -861,6 +915,92 @@
         if (res) window.LMSPdfReader.open(res);
       });
     });
+    el.querySelectorAll("[data-edit-digital]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const d = state.digital.find((x) => x.id === btn.dataset.editDigital);
+        if (!d) return;
+        const accessOptions = ["Public", "Members Only", "Student", "Faculty", "Staff", "Restricted", "Admin Only"];
+        openModal(`Edit Digital E-Book — ${d.title}`, `
+          <form id="edit-digital-form" class="space-y-3 text-xs">
+            <div><label class="font-semibold">Title *</label><input name="title" required value="${escapeHtml(d.title || "")}" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
+            <div class="grid sm:grid-cols-2 gap-3">
+              <div><label class="font-semibold">Category</label><input name="category" value="${escapeHtml(d.category || "")}" placeholder="E-Book" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
+              <div><label class="font-semibold">Access Level</label><select name="access_level" class="w-full mt-1 px-3 py-2 border rounded-lg">
+                ${accessOptions.map((lvl) => `<option ${(d.access_level || "Public") === lvl ? "selected" : ""}>${lvl}</option>`).join("")}
+              </select></div>
+            </div>
+            <div><label class="font-semibold">Link to Catalog Book (optional)</label>
+              <select name="book_id" class="w-full mt-1 px-3 py-2 border rounded-lg">
+                <option value="">— Standalone Resource —</option>
+                ${state.books.filter((b) => !b.archived).map((b) => `<option value="${escapeHtml(b.id)}" ${d.book_id === b.id ? "selected" : ""}>${escapeHtml(b.title)}</option>`).join("")}
+              </select>
+            </div>
+            <div><label class="font-semibold">Replace PDF File in Supabase Storage (optional)</label><input id="edit-digital-pdf-file" type="file" accept="application/pdf" class="w-full mt-1 text-xs"/></div>
+            <div><label class="font-semibold">Current Storage Path</label><input name="storage_path" value="${escapeHtml(d.storage_path || "")}" placeholder="e.g. 1735000000-book.pdf" class="w-full mt-1 px-3 py-2 border rounded-lg font-mono"/></div>
+            <div>
+              <label class="font-semibold">Cover Image URL (optional)</label>
+              <div class="flex gap-2 mt-1">
+                <input id="edit-dig-cover" name="cover_url" type="url" value="${escapeHtml(d.cover_url || "")}" placeholder="https://... (or click Find Cover)" class="flex-1 px-3 py-2 border rounded-lg"/>
+                <button type="button" id="btn-edit-find-dig-cover" class="px-3 py-2 rounded-lg bg-gold-500 hover:bg-gold-400 text-navy-950 font-bold whitespace-nowrap">Find Cover</button>
+              </div>
+              <img id="edit-dig-cover-preview" src="${escapeHtml(window.LMSUtils.safeUrl(d.cover_url || ""))}" class="${d.cover_url ? "" : "hidden "}mt-2 w-16 h-24 object-cover rounded-lg border border-slate-200" alt="Cover preview"/>
+            </div>
+            <div><label class="font-semibold">External PDF URL (optional)</label><input name="resource_url" type="url" value="${escapeHtml(d.resource_url || "")}" placeholder="https://..." class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
+            <div><label class="font-semibold">Description</label><textarea name="description" rows="2" class="w-full mt-1 px-3 py-2 border rounded-lg">${escapeHtml(d.description || "")}</textarea></div>
+            <label class="flex items-center gap-2"><input type="checkbox" name="allow_download" ${d.allow_download ? "checked" : ""}/> Allow authorized download button</label>
+            <button type="submit" class="w-full py-2.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-semibold">Save E-Book Changes</button>
+          </form>
+        `);
+        document.getElementById("btn-edit-find-dig-cover")?.addEventListener("click", async () => {
+          const title = document.querySelector('#edit-digital-form [name="title"]')?.value || "";
+          if (!title.trim()) { showToast("Enter the E-Book title first.", "warning"); return; }
+          showToast("Searching Open Library & Google Books for cover...", "info");
+          const url = await findBookCoverUrl(title);
+          if (!url) { showToast("No cover found automatically. You can paste a cover URL manually.", "warning"); return; }
+          document.getElementById("edit-dig-cover").value = url;
+          const prev = document.getElementById("edit-dig-cover-preview");
+          prev.src = url;
+          prev.classList.remove("hidden");
+          showToast("Book cover found!", "success");
+        });
+        document.getElementById("edit-digital-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const file = document.getElementById("edit-digital-pdf-file").files?.[0];
+          let storagePath = String(fd.get("storage_path") || "").trim() || null;
+          try {
+            if (file) {
+              const safeName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+              const { error: upErr } = await api.getClient().storage
+                .from(window.LMS_CONFIG.STORAGE_BUCKET_EBOOKS || "ebooks")
+                .upload(safeName, file, { contentType: "application/pdf" });
+              if (upErr) throw upErr;
+              storagePath = safeName;
+            }
+            const payload = {
+              title: fd.get("title"),
+              category: fd.get("category") || "E-Book",
+              access_level: fd.get("access_level") || "Public",
+              book_id: fd.get("book_id") || null,
+              cover_url: String(fd.get("cover_url") || "").trim() || null,
+              resource_url: String(fd.get("resource_url") || "").trim() || null,
+              storage_path: storagePath,
+              file_size_bytes: file ? file.size : (d.file_size_bytes || null),
+              allow_download: fd.get("allow_download") === "on",
+              description: fd.get("description") || null
+            };
+            const { error } = await api.getClient().from("digital_resources").update(payload).eq("id", d.id);
+            if (error) throw error;
+            showToast("E-Book updated successfully.", "success");
+            closeModal();
+            await loadAllData();
+          } catch (err) {
+            showToast(err.message, "error");
+          }
+        });
+      });
+    });
+
     el.querySelectorAll("[data-del-digital]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const res = state.digital.find((d) => d.id === btn.dataset.delDigital);
@@ -1134,7 +1274,7 @@
               <div><label class="font-semibold">Email</label><input name="email" type="email" value="${escapeHtml(m.email || "")}" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
               <div><label class="font-semibold">Phone</label><input name="phone" value="${escapeHtml(m.phone || "")}" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
               <div><label class="font-semibold">Member Type</label><select name="member_type" class="w-full mt-1 px-3 py-2 border rounded-lg">
-                ${["Student", "Faculty", "Staff", "General Reader"].map((t) => `<option ${m.member_type === t ? "selected" : ""}>${t}</option>`).join("")}
+                ${["Student", "Faculty", "Staff", "General Reader", "Researcher", "Alumni"].map((t) => `<option ${m.member_type === t ? "selected" : ""}>${t}</option>`).join("")}
               </select></div>
               <div><label class="font-semibold">Account Status</label><select name="status" class="w-full mt-1 px-3 py-2 border rounded-lg">
                 ${["Active", "Suspended", "Inactive"].map((s) => `<option ${(m.status || "Active") === s ? "selected" : ""}>${s}</option>`).join("")}
@@ -1247,7 +1387,7 @@
           <div><label class="font-semibold">Full Name (English) *</label><input name="name_en" required placeholder="Full Name (English)" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
           <div><label class="font-semibold">Full Name (Khmer)</label><input name="name_kh" placeholder="Full Name (Khmer)" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
           <div><label class="font-semibold">Student / Staff ID Card</label><input name="student_staff_id" placeholder="Optional ID card number" class="w-full mt-1 px-3 py-2 border rounded-lg font-mono"/></div>
-          <div><label class="font-semibold">Member Type</label><select name="member_type" class="w-full mt-1 px-3 py-2 border rounded-lg"><option>Student</option><option>Faculty</option><option>Staff</option><option>General Reader</option></select></div>
+          <div><label class="font-semibold">Member Type</label><select name="member_type" class="w-full mt-1 px-3 py-2 border rounded-lg"><option>Student</option><option>Faculty</option><option>Staff</option><option>General Reader</option><option>Researcher</option><option>Alumni</option></select></div>
           <div><label class="font-semibold">Email (optional)</label><input name="email" type="email" placeholder="Optional email" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
           <div><label class="font-semibold">Phone (optional)</label><input name="phone" placeholder="Phone number" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
           <button type="submit" class="sm:col-span-2 py-2.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-semibold mt-1">Create Member &amp; Show Login Slip</button>

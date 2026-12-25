@@ -223,22 +223,60 @@ window.LMSApi = (() => {
    * Resolve a digital resource URL securely.
    * Storage-hosted PDFs use time-limited signed URLs; external URLs validate protocol.
    */
+  function canAccessDigital(resource) {
+    if (!resource) return false;
+    const level = String(resource.access_level || "Public").trim().toLowerCase();
+    if (level === "public") return true;
+    if (isStaff()) return true;
+    if (level === "private" || level === "admin only") return false;
+    if (level === "members only" || level === "member" || level === "restricted") {
+      return isAuthenticated();
+    }
+    // Check if access level matches member_type (e.g. "Student", "Faculty", "Staff")
+    const mType = String(currentMember?.member_type || "").trim().toLowerCase();
+    return isAuthenticated() && (mType === level || level === "public");
+  }
+
   async function resolveResourceUrl(resource) {
     if (!resource) return "";
-    const level = (resource.access_level || "Public").toLowerCase();
+    const level = String(resource.access_level || "Public").trim().toLowerCase();
     if (level !== "public" && !isAuthenticated()) {
       throw new Error("Please sign in to access this digital resource.");
     }
     if ((level === "private" || level === "admin only") && !isStaff()) {
-      throw new Error("Administrator authorization is required for this resource.");
+      throw new Error("Administrator or Staff authorization is required for this e-book.");
+    }
+    if (!canAccessDigital(resource)) {
+      throw new Error(`This e-book requires "${resource.access_level}" access.`);
     }
 
     if (resource.storage_path) {
       const sb = getClient();
       const bucket = cfg.STORAGE_BUCKET_EBOOKS || "ebooks";
-      const { data, error } = await sb.storage.from(bucket).createSignedUrl(resource.storage_path, 3600);
-      if (error) throw error;
-      return data.signedUrl;
+      // Normalize path: strip leading "/" and accidental "ebooks/" prefix
+      let cleanPath = String(resource.storage_path).trim().replace(/^\/+/, "");
+      if (cleanPath.toLowerCase().startsWith(bucket.toLowerCase() + "/")) {
+        cleanPath = cleanPath.slice(bucket.length + 1);
+      }
+
+      // 1) Try signed URL first
+      const { data: signedData, error: signedErr } = await sb.storage.from(bucket).createSignedUrl(cleanPath, 3600);
+      if (!signedErr && signedData?.signedUrl) {
+        return signedData.signedUrl;
+      }
+
+      // 2) Fallback to public URL (works when bucket is public or RLS policy allows SELECT)
+      const { data: pubData } = sb.storage.from(bucket).getPublicUrl(cleanPath);
+      if (pubData?.publicUrl && !resource.resource_url) {
+        return pubData.publicUrl;
+      }
+
+      // 3) Fallback to external resource_url if configured
+      const extFallback = window.LMSUtils.safeUrl(resource.resource_url);
+      if (extFallback) return extFallback;
+
+      if (pubData?.publicUrl) return pubData.publicUrl;
+      throw new Error(`Storage file not accessible (${signedErr?.message || "Object not found"}). Run sql/008_v14_ebooks_storage_policy.sql in Supabase or re-upload the PDF.`);
     }
 
     const external = window.LMSUtils.safeUrl(resource.resource_url);
@@ -282,6 +320,7 @@ window.LMSApi = (() => {
     signOut,
     logAudit,
     softDelete,
+    canAccessDigital,
     resolveResourceUrl,
     fetchSettings
   };

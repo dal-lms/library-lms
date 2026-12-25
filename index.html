@@ -243,6 +243,10 @@
         </div>
         <div id="ai-search-banner" class="hidden mb-6 p-4 rounded-2xl bg-gold-100/70 border border-gold-500/30 text-xs text-navy-900 flex items-center justify-between gap-3"></div>
         <div id="catalog-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6"></div>
+        <div id="catalog-digital-results" class="hidden mt-10 pt-8 border-t border-slate-200">
+          <h2 class="font-display text-xl font-bold text-navy-900 mb-4">Matching Digital E-Books (<span id="catalog-digital-count">0</span>)</h2>
+          <div id="catalog-digital-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+        </div>
       </div>
     </div>
 
@@ -270,6 +274,10 @@
         </div>
       </div>
       <div class="max-w-7xl mx-auto px-4 sm:px-6 py-10">
+        <div class="mb-6 flex flex-wrap gap-3 items-center">
+          <input id="digital-search-input" type="search" placeholder="Search digital e-books by title, category, or description..." class="flex-1 min-w-[220px] px-4 py-2.5 text-sm border border-slate-300 rounded-xl bg-white"/>
+          <button type="button" id="digital-reset-btn" class="px-4 py-2.5 text-xs font-semibold border border-slate-300 rounded-xl bg-white hover:bg-slate-100">Clear</button>
+        </div>
         <div id="digital-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
       </div>
     </div>
