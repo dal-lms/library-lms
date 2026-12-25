@@ -198,7 +198,7 @@
 
     allBooks = booksRes.data || [];
     allCopies = copiesRes.data || [];
-    allDigital = (digitalRes.data || []).filter((d) => !d.archived);
+    allDigital = (digitalRes.data || []).filter((d) => !d.archived && (api.canAccessDigital ? api.canAccessDigital(d) : String(d.access_level || "Public").toLowerCase() === "public"));
 
     document.getElementById("stat-titles").textContent = allBooks.length.toLocaleString();
     document.getElementById("stat-copies").textContent = allCopies.length.toLocaleString();
@@ -298,20 +298,20 @@
       : coverPlaceholder(displayTitle, book.author, hasDigital && stats.total === 0);
 
     return `
-      <article data-open-book="${escapeHtml(book.id)}" class="book-cover-card bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col cursor-pointer">
-        <div class="aspect-[2/3] book-jacket relative bg-navy-900">
+      <article data-open-book="${escapeHtml(book.id)}" class="book-cover-card bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col cursor-pointer max-w-[260px] w-full mx-auto">
+        <div class="aspect-[2/3] max-h-[260px] w-full book-jacket relative bg-navy-900 overflow-hidden">
           ${coverHtml}
-          <span class="absolute top-2.5 right-2.5 z-10 px-2.5 py-0.5 rounded-full text-[10px] font-bold shadow ${stats.available > 0 ? "bg-emerald-600 text-white" : hasDigital ? "bg-gold-500 text-navy-950" : "bg-slate-800/90 text-slate-100"}">
-            ${stats.available > 0 ? `${stats.available} Available` : hasDigital ? "E-Book Ready" : stats.total > 0 ? "All Borrowed" : "Cataloged"}
+          <span class="absolute top-2 right-2 z-10 px-2 py-0.5 rounded-full text-[9px] font-bold shadow ${stats.available > 0 ? "bg-emerald-600 text-white" : hasDigital ? "bg-gold-500 text-navy-950" : "bg-slate-800/90 text-slate-100"}">
+            ${stats.available > 0 ? `${stats.available} Available` : hasDigital ? "E-Book" : stats.total > 0 ? "Borrowed" : "Cataloged"}
           </span>
         </div>
-        <div class="p-4 flex-1 flex flex-col">
-          <div class="text-[11px] font-bold text-gold-600 uppercase tracking-wide truncate">${escapeHtml(book.category || "General")}</div>
-          <h3 class="font-bold text-sm text-navy-900 mt-1 line-clamp-2">${escapeHtml(displayTitle)}</h3>
-          <p class="text-xs text-slate-600 mt-1 truncate">${escapeHtml(book.author || "Unknown Author")}</p>
-          <div class="mt-auto pt-3 flex items-center justify-between gap-2 text-[11px] text-slate-500 border-t border-slate-100">
+        <div class="p-3 flex-1 flex flex-col">
+          <div class="text-[10px] font-bold text-gold-600 uppercase tracking-wide truncate">${escapeHtml(book.category || "General")}</div>
+          <h3 class="font-bold text-[13px] text-navy-900 mt-0.5 line-clamp-2 leading-snug">${escapeHtml(displayTitle)}</h3>
+          <p class="text-[11px] text-slate-600 mt-0.5 truncate">${escapeHtml(book.author || "Unknown Author")}</p>
+          <div class="mt-auto pt-2.5 flex items-center justify-between gap-2 text-[10px] text-slate-500 border-t border-slate-100">
             <span>${escapeHtml(book.pub_year || "—")} · ${escapeHtml(book.language || "EN")}</span>
-            <span class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-semibold transition">${i18n.t("btn_details")}</span>
+            <span class="px-2.5 py-1 rounded-md bg-navy-900 hover:bg-navy-800 text-white font-semibold transition">${i18n.t("btn_details")}</span>
           </div>
         </div>
       </article>

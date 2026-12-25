@@ -769,10 +769,32 @@
     });
   }
 
-  async function findBookCoverUrl(query) {
-    const q = String(query || "").trim();
+  async function findBookCoverUrl(title, isbn = "") {
+    const cleanIsbn = String(isbn || "").replace(/[^0-9Xx]/g, "").trim();
+    const cleanTitle = String(title || "").trim();
+
+    // 1) Exact ISBN match via Open Library Covers
+    if (cleanIsbn.length >= 10) {
+      try {
+        const olUrl = `https://covers.openlibrary.org/b/isbn/${cleanIsbn}-L.jpg?default=false`;
+        const head = await fetch(olUrl, { method: "HEAD" });
+        if (head.ok) return `https://covers.openlibrary.org/b/isbn/${cleanIsbn}-L.jpg`;
+      } catch {}
+      // 2) ISBN match via Google Books
+      try {
+        const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(cleanIsbn)}&maxResults=3`);
+        if (r.ok) {
+          const data = await r.json();
+          const item = (data.items || []).find((i) => i.volumeInfo?.imageLinks?.thumbnail);
+          const url = item?.volumeInfo?.imageLinks?.thumbnail;
+          if (url) return url.replace(/^http:\/\//i, "https://").replace("&edge=curl", "");
+        }
+      } catch {}
+    }
+
+    // 3) Title search via Open Library
+    const q = cleanTitle || cleanIsbn;
     if (!q) return "";
-    // 1) Try Open Library Search API (free, no key)
     try {
       const r = await fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=5`);
       if (r.ok) {
@@ -783,7 +805,8 @@
         }
       }
     } catch {}
-    // 2) Fallback to Google Books API (free, no key)
+
+    // 4) Title search fallback via Google Books
     try {
       const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=5`);
       if (r.ok) {
@@ -835,7 +858,7 @@
           <div><label class="font-semibold">Title *</label><input name="title" required class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
           <div class="grid sm:grid-cols-2 gap-3">
             <div><label class="font-semibold">Category</label><input name="category" placeholder="E-Book" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
-            <div><label class="font-semibold">Access Level</label><select name="access_level" class="w-full mt-1 px-3 py-2 border rounded-lg"><option>Public</option><option>Members Only</option><option>Student</option><option>Faculty</option><option>Staff</option><option>Restricted</option><option>Admin Only</option></select></div>
+            <div><label class="font-semibold">Access Level</label><select name="access_level" class="w-full mt-1 px-3 py-2 border rounded-lg"><option>Public</option><option>Register Member</option><option>Faculty</option><option>Admin Only</option></select></div>
           </div>
           <div><label class="font-semibold">Link to Catalog Book (optional)</label>
             <select name="book_id" class="w-full mt-1 px-3 py-2 border rounded-lg">
@@ -847,7 +870,8 @@
           <div>
             <label class="font-semibold">Cover Image URL (optional)</label>
             <div class="flex gap-2 mt-1">
-              <input id="add-dig-cover" name="cover_url" type="url" placeholder="https://... (or click Find Cover)" class="flex-1 px-3 py-2 border rounded-lg"/>
+              <input id="add-dig-isbn" type="text" placeholder="ISBN (optional)" class="w-32 px-2.5 py-2 border rounded-lg font-mono"/>
+              <input id="add-dig-cover" name="cover_url" type="url" placeholder="Cover URL or Find Cover" class="flex-1 px-3 py-2 border rounded-lg"/>
               <button type="button" id="btn-find-dig-cover" class="px-3 py-2 rounded-lg bg-gold-500 hover:bg-gold-400 text-navy-950 font-bold whitespace-nowrap">Find Cover</button>
             </div>
             <img id="add-dig-cover-preview" class="hidden mt-2 w-16 h-24 object-cover rounded-lg border border-slate-200" alt="Cover preview"/>
@@ -860,9 +884,10 @@
       `);
       document.getElementById("btn-find-dig-cover")?.addEventListener("click", async () => {
         const title = document.querySelector('#new-digital-form [name="title"]')?.value || "";
-        if (!title.trim()) { showToast("Enter the E-Book title first.", "warning"); return; }
+        const isbn = document.getElementById("add-dig-isbn")?.value || "";
+        if (!title.trim() && !isbn.trim()) { showToast("Enter an ISBN or E-Book title first.", "warning"); return; }
         showToast("Searching Open Library & Google Books for cover...", "info");
-        const url = await findBookCoverUrl(title);
+        const url = await findBookCoverUrl(title, isbn);
         if (!url) { showToast("No cover found automatically. You can paste a cover URL manually.", "warning"); return; }
         document.getElementById("add-dig-cover").value = url;
         const prev = document.getElementById("add-dig-cover-preview");
@@ -919,7 +944,7 @@
       btn.addEventListener("click", () => {
         const d = state.digital.find((x) => x.id === btn.dataset.editDigital);
         if (!d) return;
-        const accessOptions = ["Public", "Members Only", "Student", "Faculty", "Staff", "Restricted", "Admin Only"];
+        const accessOptions = ["Public", "Register Member", "Faculty", "Admin Only"];
         openModal(`Edit Digital E-Book — ${d.title}`, `
           <form id="edit-digital-form" class="space-y-3 text-xs">
             <div><label class="font-semibold">Title *</label><input name="title" required value="${escapeHtml(d.title || "")}" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
@@ -940,7 +965,8 @@
             <div>
               <label class="font-semibold">Cover Image URL (optional)</label>
               <div class="flex gap-2 mt-1">
-                <input id="edit-dig-cover" name="cover_url" type="url" value="${escapeHtml(d.cover_url || "")}" placeholder="https://... (or click Find Cover)" class="flex-1 px-3 py-2 border rounded-lg"/>
+                <input id="edit-dig-isbn" type="text" placeholder="ISBN (optional)" class="w-32 px-2.5 py-2 border rounded-lg font-mono"/>
+                <input id="edit-dig-cover" name="cover_url" type="url" value="${escapeHtml(d.cover_url || "")}" placeholder="Cover URL or Find Cover" class="flex-1 px-3 py-2 border rounded-lg"/>
                 <button type="button" id="btn-edit-find-dig-cover" class="px-3 py-2 rounded-lg bg-gold-500 hover:bg-gold-400 text-navy-950 font-bold whitespace-nowrap">Find Cover</button>
               </div>
               <img id="edit-dig-cover-preview" src="${escapeHtml(window.LMSUtils.safeUrl(d.cover_url || ""))}" class="${d.cover_url ? "" : "hidden "}mt-2 w-16 h-24 object-cover rounded-lg border border-slate-200" alt="Cover preview"/>
@@ -953,9 +979,10 @@
         `);
         document.getElementById("btn-edit-find-dig-cover")?.addEventListener("click", async () => {
           const title = document.querySelector('#edit-digital-form [name="title"]')?.value || "";
-          if (!title.trim()) { showToast("Enter the E-Book title first.", "warning"); return; }
+          const isbn = document.getElementById("edit-dig-isbn")?.value || "";
+          if (!title.trim() && !isbn.trim()) { showToast("Enter an ISBN or E-Book title first.", "warning"); return; }
           showToast("Searching Open Library & Google Books for cover...", "info");
-          const url = await findBookCoverUrl(title);
+          const url = await findBookCoverUrl(title, isbn);
           if (!url) { showToast("No cover found automatically. You can paste a cover URL manually.", "warning"); return; }
           document.getElementById("edit-dig-cover").value = url;
           const prev = document.getElementById("edit-dig-cover-preview");

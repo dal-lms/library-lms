@@ -229,12 +229,12 @@ window.LMSApi = (() => {
     if (level === "public") return true;
     if (isStaff()) return true;
     if (level === "private" || level === "admin only") return false;
-    if (level === "members only" || level === "member" || level === "restricted") {
+    if (level === "register member" || level === "registered member" || level === "members only" || level === "member" || level === "restricted") {
       return isAuthenticated();
     }
-    // Check if access level matches member_type (e.g. "Student", "Faculty", "Staff")
+    // Faculty or specific member_type
     const mType = String(currentMember?.member_type || "").trim().toLowerCase();
-    return isAuthenticated() && (mType === level || level === "public");
+    return isAuthenticated() && mType === level;
   }
 
   async function resolveResourceUrl(resource) {
