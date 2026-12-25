@@ -12,6 +12,8 @@
   let allDigital = [];
   let settings = null;
   let latestAnnouncements = [];
+  let aiRankedIds = null;
+  let aiReasonText = "";
 
   async function init() {
     i18n.apply();
@@ -41,8 +43,23 @@
   }
 
   function handleRoute() {
-    const raw = (window.location.hash || "#/home").replace(/^#\/?/, "").split("?")[0].toLowerCase();
-    const route = VALID_ROUTES.includes(raw) ? raw : "home";
+    const rawHash = (window.location.hash || "#/home").replace(/^#\/?/, "").split("?")[0];
+    const parts = rawHash.split("/");
+    const head = (parts[0] || "home").toLowerCase();
+
+    // Dedicated Book Detail Page (#/book/<id>)
+    if (head === "book" && parts[1]) {
+      const bookId = decodeURIComponent(parts.slice(1).join("/"));
+      document.querySelectorAll(".page-view").forEach((v) => v.classList.remove("active"));
+      document.getElementById("view-book-detail")?.classList.add("active");
+      document.querySelectorAll(".top-nav-link").forEach((a) => a.classList.toggle("active", a.dataset.route === "explore"));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      renderBookDetailPage(bookId);
+      window.lucide?.createIcons();
+      return;
+    }
+
+    const route = VALID_ROUTES.includes(head) ? head : "home";
 
     if (route === "my-library" && !api.isAuthenticated()) {
       document.getElementById("auth-modal").classList.remove("hidden");
@@ -74,6 +91,8 @@
 
     document.getElementById("hero-search-form").addEventListener("submit", (e) => {
       e.preventDefault();
+      aiRankedIds = null;
+      aiReasonText = "";
       const q = document.getElementById("hero-search-input").value;
       const type = document.getElementById("hero-search-filter").value;
       document.getElementById("explore-search-input").value = q;
@@ -85,22 +104,35 @@
       }
     });
 
-    document.getElementById("explore-search-input").addEventListener("input", renderCatalog);
+    document.getElementById("hero-ai-search-btn")?.addEventListener("click", () => {
+      const q = document.getElementById("hero-search-input").value.trim();
+      document.getElementById("explore-search-input").value = q;
+      navigate("explore");
+      runAiSearch(q);
+    });
+    document.getElementById("explore-ai-search-btn")?.addEventListener("click", () => {
+      const q = document.getElementById("explore-search-input").value.trim();
+      runAiSearch(q);
+    });
+
+    document.getElementById("explore-search-input").addEventListener("input", () => {
+      if (aiRankedIds) { aiRankedIds = null; aiReasonText = ""; }
+      renderCatalog();
+    });
     document.getElementById("category-filter").addEventListener("change", renderCatalog);
     document.getElementById("language-filter").addEventListener("change", renderCatalog);
     document.getElementById("reset-filters-btn").addEventListener("click", () => {
       document.getElementById("explore-search-input").value = "";
       document.getElementById("category-filter").value = "";
       document.getElementById("language-filter").value = "";
+      aiRankedIds = null;
+      aiReasonText = "";
       renderCatalog();
     });
 
     document.getElementById("auth-btn").addEventListener("click", () => document.getElementById("auth-modal").classList.remove("hidden"));
     document.getElementById("close-auth-modal").addEventListener("click", () => document.getElementById("auth-modal").classList.add("hidden"));
-    document.getElementById("tab-login").addEventListener("click", () => switchAuthTab("login"));
-    document.getElementById("tab-register").addEventListener("click", () => switchAuthTab("register"));
     document.getElementById("login-form").addEventListener("submit", handleLogin);
-    document.getElementById("register-form").addEventListener("submit", handleRegister);
     document.getElementById("logout-btn").addEventListener("click", async () => {
       await api.signOut();
       updateAuthUi();
@@ -109,25 +141,13 @@
       navigate("home");
     });
 
-    document.getElementById("close-detail-modal").addEventListener("click", () => document.getElementById("book-detail-modal").classList.add("hidden"));
+    document.getElementById("close-detail-modal")?.addEventListener("click", () => document.getElementById("book-detail-modal")?.classList.add("hidden"));
 
     window.addEventListener("dal:langchange", () => {
       renderAnnouncements();
       renderHomePreviews();
       renderCatalog();
     });
-  }
-
-  function switchAuthTab(mode) {
-    const isLogin = mode === "login";
-    document.getElementById("login-form").classList.toggle("hidden", !isLogin);
-    document.getElementById("register-form").classList.toggle("hidden", isLogin);
-    document.getElementById("tab-login").className = isLogin
-      ? "flex-1 pb-2.5 border-b-2 border-navy-900 text-navy-900"
-      : "flex-1 pb-2.5 border-b-2 border-transparent text-slate-500";
-    document.getElementById("tab-register").className = !isLogin
-      ? "flex-1 pb-2.5 border-b-2 border-navy-900 text-navy-900"
-      : "flex-1 pb-2.5 border-b-2 border-transparent text-slate-500";
   }
 
   function updateAuthUi() {
@@ -152,34 +172,16 @@
     }
   }
 
-  async function handleRegister(e) {
-    e.preventDefault();
-    try {
-      await api.signUp(
-        document.getElementById("reg-email").value.trim(),
-        document.getElementById("reg-password").value,
-        document.getElementById("reg-name").value.trim(),
-        document.getElementById("reg-name-kh").value.trim(),
-        document.getElementById("reg-phone").value.trim()
-      );
-      showToast("Account created! Please sign in.", "success");
-      switchAuthTab("login");
-    } catch (err) {
-      showToast(err.message || "Registration failed.", "error");
-    }
-  }
-
   async function loadPublicData() {
     const sb = api.getClient();
     settings = await api.fetchSettings();
     applySettings();
 
-    const [booksRes, copiesRes, digitalRes, annRes, memCountRes] = await Promise.all([
+    const [booksRes, copiesRes, digitalRes, annRes] = await Promise.all([
       sb.from("books").select("*").eq("archived", false).order("created_at", { ascending: false }),
       sb.from("book_copies").select("*"),
       sb.from("digital_resources").select("*").order("created_at", { ascending: false }),
-      sb.from("announcements").select("*").order("published_date", { ascending: false }).limit(5),
-      sb.from("members").select("id", { count: "exact", head: true })
+      sb.from("announcements").select("*").order("published_date", { ascending: false }).limit(5)
     ]);
 
     allBooks = booksRes.data || [];
@@ -189,7 +191,6 @@
     document.getElementById("stat-titles").textContent = allBooks.length.toLocaleString();
     document.getElementById("stat-copies").textContent = allCopies.length.toLocaleString();
     document.getElementById("stat-ebooks").textContent = allDigital.length.toLocaleString();
-    document.getElementById("stat-members").textContent = (memCountRes.count ?? 0).toLocaleString();
 
     populateFilters();
     renderAnnouncements(annRes.data || []);
@@ -213,18 +214,52 @@
     setTxt("home-contact-phone", settings.phone);
     setTxt("home-contact-email", settings.email);
     setTxt("home-contact-hours", settings.hours);
+    const logoWrap = document.getElementById("header-logo-wrap");
+    if (logoWrap) {
+      const logoUrl = safeUrl(settings.logo_url);
+      if (logoUrl) {
+        logoWrap.innerHTML = `<img src="${escapeHtml(logoUrl)}" alt="Library Logo" class="w-full h-full object-cover bg-white"/>`;
+      }
+    }
   }
 
   function renderAnnouncements(list) {
     if (Array.isArray(list)) latestAnnouncements = list;
     const strip = document.getElementById("announcements-strip");
+    const posterWrap = document.getElementById("announcements-poster-wrap");
     if (!latestAnnouncements.length) {
       strip.textContent = "Welcome to Digital Angkor Library — Online catalog and e-books are open.";
+      if (posterWrap) { posterWrap.classList.add("hidden"); posterWrap.innerHTML = ""; }
       return;
     }
     const first = latestAnnouncements[0];
     const title = i18n.getLang() === "kh" && first.title_kh ? first.title_kh : first.title;
     strip.innerHTML = `<strong class="font-semibold">${escapeHtml(title)}</strong> — ${escapeHtml(first.body || "")}`;
+
+    const withPosters = latestAnnouncements.filter((a) => safeUrl(a.poster_url));
+    if (posterWrap && withPosters.length) {
+      posterWrap.classList.remove("hidden");
+      posterWrap.innerHTML = `
+        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          ${withPosters.slice(0, 3).map((a) => {
+            const t = i18n.getLang() === "kh" && a.title_kh ? a.title_kh : a.title;
+            return `<div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm flex flex-col">
+              <div class="h-48 bg-slate-100 overflow-hidden">
+                <img src="${escapeHtml(safeUrl(a.poster_url))}" alt="${escapeHtml(t)}" class="w-full h-full object-cover" loading="lazy"/>
+              </div>
+              <div class="p-4">
+                <div class="text-[11px] text-gold-600 font-bold uppercase">${formatDate(a.published_date)}</div>
+                <div class="font-display font-bold text-navy-900 text-sm mt-0.5">${escapeHtml(t)}</div>
+                <p class="text-xs text-slate-600 mt-1 line-clamp-2">${escapeHtml(a.body || "")}</p>
+              </div>
+            </div>`;
+          }).join("")}
+        </div>
+      `;
+    } else if (posterWrap) {
+      posterWrap.classList.add("hidden");
+      posterWrap.innerHTML = "";
+    }
   }
 
   function populateFilters() {
@@ -251,7 +286,7 @@
       : coverPlaceholder(displayTitle, book.author, hasDigital && stats.total === 0);
 
     return `
-      <article class="book-cover-card bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col">
+      <article data-open-book="${escapeHtml(book.id)}" class="book-cover-card bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col cursor-pointer">
         <div class="h-56 book-jacket relative bg-navy-900">
           ${coverHtml}
           <span class="absolute top-2.5 right-2.5 z-10 px-2.5 py-0.5 rounded-full text-[10px] font-bold shadow ${stats.available > 0 ? "bg-emerald-600 text-white" : hasDigital ? "bg-gold-500 text-navy-950" : "bg-slate-800/90 text-slate-100"}">
@@ -264,7 +299,7 @@
           <p class="text-xs text-slate-600 mt-1 truncate">${escapeHtml(book.author || "Unknown Author")}</p>
           <div class="mt-auto pt-3 flex items-center justify-between gap-2 text-[11px] text-slate-500 border-t border-slate-100">
             <span>${escapeHtml(book.pub_year || "—")} · ${escapeHtml(book.language || "EN")}</span>
-            <button type="button" data-open-book="${escapeHtml(book.id)}" class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-semibold transition">${i18n.t("btn_details")}</button>
+            <span class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-semibold transition">${i18n.t("btn_details")}</span>
           </div>
         </div>
       </article>
@@ -335,16 +370,118 @@
     const q = document.getElementById("explore-search-input").value.trim().toLowerCase();
     const cat = document.getElementById("category-filter").value;
     const lang = document.getElementById("language-filter").value;
-    const filtered = allBooks.filter((b) => {
-      const hay = `${b.title || ""} ${b.title_kh || ""} ${b.author || ""} ${b.isbn || ""} ${b.call_number || ""} ${b.keywords || ""}`.toLowerCase();
-      if (q && !hay.includes(q)) return false;
+    const banner = document.getElementById("ai-search-banner");
+
+    let filtered = allBooks.filter((b) => {
       if (cat && b.category !== cat) return false;
       if (lang && b.language !== lang) return false;
+      if (aiRankedIds && aiRankedIds.length) return aiRankedIds.includes(String(b.id));
+      if (q) {
+        const hay = `${b.title || ""} ${b.title_kh || ""} ${b.author || ""} ${b.isbn || ""} ${b.call_number || ""} ${b.keywords || ""} ${b.category || ""} ${b.description || ""}`.toLowerCase();
+        return hay.includes(q);
+      }
       return true;
     });
+
+    if (aiRankedIds && aiRankedIds.length) {
+      const orderMap = new Map(aiRankedIds.map((id, idx) => [String(id), idx]));
+      filtered.sort((a, b) => (orderMap.get(String(a.id)) ?? 999) - (orderMap.get(String(b.id)) ?? 999));
+      if (banner) {
+        banner.classList.remove("hidden");
+        banner.innerHTML = `<span><strong>AI Search Results:</strong> ${escapeHtml(aiReasonText)} (${filtered.length} match${filtered.length === 1 ? "" : "es"})</span><button type="button" id="clear-ai-btn" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 font-semibold hover:bg-slate-50 shrink-0">Clear AI</button>`;
+        banner.querySelector("#clear-ai-btn")?.addEventListener("click", () => {
+          aiRankedIds = null; aiReasonText = "";
+          renderCatalog();
+        });
+      }
+    } else if (banner) {
+      banner.classList.add("hidden");
+      banner.innerHTML = "";
+    }
+
     const grid = document.getElementById("catalog-grid");
-    grid.innerHTML = filtered.map(renderBookCard).join("") || `<div class="col-span-full text-center py-10 text-slate-500 bg-slate-50 rounded-xl border border-slate-200 text-sm">No matching books found.</div>`;
+    grid.innerHTML = filtered.map(renderBookCard).join("") || `<div class="col-span-full text-center py-10 text-slate-500 bg-slate-50 rounded-xl border border-slate-200 text-sm">No matching books found. Try clicking <strong>AI Search</strong> for broader recommendations.</div>`;
     wireBookAndDigitalButtons(grid);
+  }
+
+  async function runAiSearch(rawQuery) {
+    const q = (rawQuery || "").trim();
+    if (!q) { showToast("Enter a topic, question, or book idea for AI Search.", "warning"); return; }
+
+    const banner = document.getElementById("ai-search-banner");
+    if (banner) {
+      banner.classList.remove("hidden");
+      banner.innerHTML = `<span class="inline-flex items-center gap-2"><i data-lucide="sparkles" class="w-4 h-4 text-gold-600 animate-pulse"></i> Searching catalog with AI for "<strong>${escapeHtml(q)}</strong>"...</span>`;
+      window.lucide?.createIcons();
+    }
+
+    // Smart local fuzzy fallback scorer
+    const localScore = () => {
+      const tokens = q.toLowerCase().split(/\s+/).filter((t) => t.length > 1);
+      return allBooks
+        .map((b) => {
+          const hay = `${b.title || ""} ${b.title_kh || ""} ${b.author || ""} ${b.category || ""} ${b.keywords || ""} ${b.description || ""} ${b.language || ""}`.toLowerCase();
+          let score = 0;
+          if (hay.includes(q.toLowerCase())) score += 8;
+          tokens.forEach((tok) => {
+            if (hay.includes(tok)) score += 3;
+          });
+          return { id: String(b.id), score };
+        })
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 12)
+        .map((x) => x.id);
+    };
+
+    const apiKey = (localStorage.getItem("dal_gemini_api_key") || "").trim();
+    if (!apiKey) {
+      aiRankedIds = localScore();
+      aiReasonText = `Smart keyword match for "${q}" (Add a Gemini API key in Admin → Book Catalog → AI Enrich for deep semantic AI search)`;
+      renderCatalog();
+      return;
+    }
+
+    const catalogCompact = allBooks.slice(0, 150).map((b) => ({
+      id: String(b.id),
+      title: b.title,
+      author: b.author || "",
+      category: b.category || "",
+      keywords: b.keywords || "",
+      lang: b.language || ""
+    }));
+    const prompt = `You are a library catalog search assistant. Given the user's query: "${q}", return ONLY a valid JSON object with keys: "ids" (array of up to 12 matching book "id" strings ordered by best relevance) and "summary" (one short sentence explaining the matches). Catalog:\n${JSON.stringify(catalogCompact)}`;
+
+    const models = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
+    let parsed = null;
+    for (const model of models) {
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+        });
+        if (!res.ok) continue;
+        const json = await res.json();
+        const txt = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        const m = txt.match(/\{[\s\S]*\}/);
+        if (m) {
+          parsed = JSON.parse(m[0]);
+          break;
+        }
+      } catch {
+        // try next fallback model
+      }
+    }
+
+    if (parsed && Array.isArray(parsed.ids) && parsed.ids.length) {
+      aiRankedIds = parsed.ids.map(String);
+      aiReasonText = parsed.summary || `AI-ranked matches for "${q}"`;
+    } else {
+      aiRankedIds = localScore();
+      aiReasonText = `Smart match for "${q}"`;
+    }
+    renderCatalog();
   }
 
   function renderPhysicalSection() {
@@ -401,68 +538,127 @@
   }
 
   function openBookDetail(bookId) {
-    const book = allBooks.find((b) => b.id === bookId);
-    if (!book) return;
-    const copies = allCopies.filter((c) => c.book_id === book.id);
-    const linkedDigital = allDigital.filter((d) => d.book_id === book.id);
+    window.location.hash = `#/book/${encodeURIComponent(bookId)}`;
+  }
 
-    document.getElementById("detail-modal-title").textContent = book.title;
-    const body = document.getElementById("book-detail-body");
+  function renderBookDetailPage(bookId) {
+    const body = document.getElementById("book-detail-page-body");
+    if (!body) return;
+    const book = allBooks.find((b) => String(b.id) === String(bookId));
+    if (!book) {
+      body.innerHTML = `<div class="p-8 bg-slate-50 rounded-2xl border border-slate-200 text-center space-y-3">
+        <h2 class="font-display text-xl font-bold text-navy-900">Book Not Found</h2>
+        <p class="text-sm text-slate-600">This title may have been archived or removed.</p>
+        <a href="#/explore" data-route="explore" class="inline-block px-5 py-2.5 rounded-xl bg-navy-900 text-white text-xs font-bold">Browse Full Catalog</a>
+      </div>`;
+      return;
+    }
+
+    const copies = allCopies.filter((c) => c.book_id === book.id);
+    const availableCount = copies.filter((c) => String(c.status || "").toLowerCase() === "available").length;
+    const linkedDigital = allDigital.filter((d) => d.book_id === book.id);
+    const displayTitle = i18n.getLang() === "kh" && book.title_kh ? book.title_kh : book.title;
+
+    // Similar & Recommended Books matched by category, author, and language
+    const similar = allBooks
+      .filter((b) => b.id !== book.id)
+      .map((b) => {
+        let score = 0;
+        if (book.category && b.category === book.category) score += 4;
+        if (book.author && b.author && b.author.toLowerCase() === book.author.toLowerCase()) score += 5;
+        if (book.language && b.language === book.language) score += 2;
+        return { book: b, score };
+      })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 4)
+      .map((x) => x.book);
+
     body.innerHTML = `
-      <div class="grid md:grid-cols-12 gap-6">
-        <div class="md:col-span-4 h-64 book-jacket rounded-xl overflow-hidden shadow">
-          ${book.cover_url ? `<img src="${escapeHtml(safeUrl(book.cover_url))}" class="w-full h-full object-cover" alt=""/>` : coverPlaceholder(book.title, book.author, linkedDigital.length > 0 && copies.length === 0)}
-        </div>
-        <div class="md:col-span-8 space-y-2.5 text-sm">
-          ${book.title_kh ? `<div class="text-lg font-bold text-navy-900">${escapeHtml(book.title_kh)}</div>` : ""}
-          <p><strong>Author:</strong> ${escapeHtml(book.author || "—")}</p>
-          <p><strong>ISBN:</strong> <span class="font-mono">${escapeHtml(book.isbn || "—")}</span> · <strong>Call No:</strong> ${escapeHtml(book.call_number || "—")}</p>
-          <p><strong>Publisher:</strong> ${escapeHtml(book.publisher || "—")} (${escapeHtml(book.pub_year || "—")})</p>
-          <p><strong>Category:</strong> ${escapeHtml(book.category || "—")} · <strong>Language:</strong> ${escapeHtml(book.language || "—")}</p>
-          <p><strong>Shelf Location:</strong> ${escapeHtml(book.shelf_location || "—")}</p>
-          <p class="text-slate-600 pt-2 leading-relaxed">${escapeHtml(book.description || "No description provided.")}</p>
-          <div class="flex flex-wrap gap-2 pt-3">
-            <button type="button" id="btn-reserve-copy" class="px-4 py-2 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold">${i18n.t("btn_reserve")}</button>
-            <button type="button" id="btn-save-reading-list" class="px-4 py-2 rounded-lg border border-gold-500 text-navy-900 hover:bg-gold-100/60 text-xs font-semibold">Save to Reading List</button>
+      <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-10">
+        <div class="grid md:grid-cols-12 gap-8 items-start">
+          <div class="md:col-span-4 lg:col-span-3">
+            <div class="aspect-[3/4] book-jacket rounded-2xl overflow-hidden shadow-lg bg-navy-900">
+              ${book.cover_url ? `<img src="${escapeHtml(safeUrl(book.cover_url))}" class="w-full h-full object-cover" alt="${escapeHtml(displayTitle)}"/>` : coverPlaceholder(displayTitle, book.author, linkedDigital.length > 0 && copies.length === 0)}
+            </div>
+            <div class="mt-4 flex flex-col gap-2">
+              <button type="button" id="btn-reserve-copy" class="w-full py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold shadow-sm transition">${i18n.t("btn_reserve")}</button>
+              <button type="button" id="btn-save-reading-list" class="w-full py-2.5 rounded-xl border border-gold-500 text-navy-900 hover:bg-gold-100/70 text-xs font-bold transition">Save to Reading List</button>
+            </div>
+          </div>
+
+          <div class="md:col-span-8 lg:col-span-9 space-y-5">
+            <div>
+              <div class="flex flex-wrap items-center gap-2 mb-2">
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-gold-100 text-gold-700 uppercase tracking-wide">${escapeHtml(book.category || "General")}</span>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${availableCount > 0 ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : linkedDigital.length ? "bg-gold-500 text-navy-950" : "bg-slate-100 text-slate-700"}">
+                  ${availableCount > 0 ? `${availableCount} Physical Available` : linkedDigital.length ? "Digital E-Book Ready" : "Cataloged"}
+                </span>
+              </div>
+              <h1 class="font-display text-2xl sm:text-4xl font-bold text-navy-900 leading-tight">${escapeHtml(book.title)}</h1>
+              ${book.title_kh ? `<div class="text-lg font-semibold text-slate-600 mt-1">${escapeHtml(book.title_kh)}</div>` : ""}
+              <p class="text-sm font-medium text-navy-800 mt-2">By ${escapeHtml(book.author || "Unknown Author")}</p>
+            </div>
+
+            <p class="text-sm text-slate-600 leading-relaxed">${escapeHtml(book.description || "No description provided for this title yet.")}</p>
+
+            <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs bg-slate-50 p-4 rounded-2xl border border-slate-200">
+              <div><span class="text-slate-400 block">ISBN</span><span class="font-mono font-semibold text-navy-900">${escapeHtml(book.isbn || "—")}</span></div>
+              <div><span class="text-slate-400 block">Call Number</span><span class="font-mono font-semibold text-navy-900">${escapeHtml(book.call_number || "—")}</span></div>
+              <div><span class="text-slate-400 block">Book ID</span><span class="font-mono font-semibold text-navy-900">${escapeHtml(book.book_code || "—")}</span></div>
+              <div><span class="text-slate-400 block">Publisher</span><span class="font-semibold text-navy-900">${escapeHtml(book.publisher || "—")}</span></div>
+              <div><span class="text-slate-400 block">Publication Year</span><span class="font-semibold text-navy-900">${escapeHtml(book.pub_year || "—")}</span></div>
+              <div><span class="text-slate-400 block">Language</span><span class="font-semibold text-navy-900">${escapeHtml(book.language || "—")}</span></div>
+              <div><span class="text-slate-400 block">Shelf Location</span><span class="font-semibold text-navy-900">${escapeHtml(book.shelf_location || "—")}</span></div>
+              ${book.keywords ? `<div class="sm:col-span-2"><span class="text-slate-400 block">Keywords</span><span class="font-semibold text-navy-900">${escapeHtml(book.keywords)}</span></div>` : ""}
+            </div>
+
+            ${linkedDigital.length ? `
+              <div class="space-y-2 pt-2">
+                <h3 class="font-display font-bold text-navy-900 text-base">Digital Versions (${linkedDigital.length})</h3>
+                ${linkedDigital.map((d) => `
+                  <div class="flex flex-wrap items-center justify-between gap-2 p-3.5 bg-navy-50 rounded-xl border border-navy-100 text-xs">
+                    <div>
+                      <strong class="text-navy-900">${escapeHtml(d.title)}</strong>
+                      <span class="ml-2 px-2 py-0.5 rounded-full bg-white text-slate-600 text-[10px] font-semibold">${escapeHtml(d.access_level || "Public")}</span>
+                    </div>
+                    <button type="button" data-read-detail="${escapeHtml(d.id)}" class="px-4 py-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 text-navy-950 font-bold">Read Online</button>
+                  </div>
+                `).join("")}
+              </div>
+            ` : ""}
+
+            <div class="space-y-2 pt-2">
+              <h3 class="font-display font-bold text-navy-900 text-base">Physical Copies (${copies.length})</h3>
+              ${copies.length ? `<div class="overflow-x-auto"><table class="w-full text-xs border border-slate-200 rounded-xl overflow-hidden">
+                <thead class="bg-slate-100 text-slate-700"><tr><th class="p-2.5 text-left">Accession No</th><th class="p-2.5 text-left">Barcode</th><th class="p-2.5 text-left">Shelf Location</th><th class="p-2.5 text-left">Status</th></tr></thead>
+                <tbody>${copies.map((c) => `<tr class="border-t border-slate-100"><td class="p-2.5 font-mono">${escapeHtml(c.accession_no)}</td><td class="p-2.5 font-mono">${escapeHtml(c.barcode)}</td><td class="p-2.5">${escapeHtml(c.location || book.shelf_location || "—")}</td><td class="p-2.5 font-semibold ${String(c.status).toLowerCase() === "available" ? "text-emerald-700" : "text-amber-700"}">${escapeHtml(c.status)}</td></tr>`).join("")}</tbody>
+              </table></div>` : `<p class="text-xs text-slate-500">No physical copies registered for this title.</p>`}
+            </div>
           </div>
         </div>
       </div>
 
-      ${linkedDigital.length ? `
-        <div class="mt-6 pt-5 border-t border-slate-200">
-          <h4 class="font-bold text-navy-900 text-sm mb-2">Digital Versions</h4>
-          <div class="space-y-2">${linkedDigital.map((d) => {
-            const ext = safeUrl(d.resource_url);
-            return `<div class="flex flex-wrap items-center justify-between gap-2 p-3 bg-navy-50 rounded-lg text-xs">
-              <span><strong>${escapeHtml(d.title)}</strong> (${escapeHtml(d.access_level || "Public")})</span>
-              <div class="flex gap-1.5">
-                
-                <button type="button" data-read-detail="${escapeHtml(d.id)}" class="px-3 py-1 rounded bg-gold-500 text-navy-950 font-semibold">Read Online</button>
-              </div>
-            </div>`;
-          }).join("")}</div>
-        </div>
+      ${similar.length ? `
+        <section>
+          <div class="gold-rule mb-2.5"></div>
+          <h2 class="font-display text-2xl font-bold text-navy-900 mb-6">Similar &amp; Recommended Books</h2>
+          <div id="similar-books-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            ${similar.map(renderBookCard).join("")}
+          </div>
+        </section>
       ` : ""}
-
-      <div class="mt-6 pt-5 border-t border-slate-200">
-        <h4 class="font-bold text-navy-900 text-sm mb-2">Physical Copies (${copies.length})</h4>
-        ${copies.length ? `<div class="overflow-x-auto"><table class="w-full text-xs border border-slate-200 rounded-lg overflow-hidden">
-          <thead class="bg-slate-100 text-slate-700"><tr><th class="p-2 text-left">Accession No</th><th class="p-2 text-left">Barcode</th><th class="p-2 text-left">Location</th><th class="p-2 text-left">Status</th></tr></thead>
-          <tbody>${copies.map((c) => `<tr class="border-t border-slate-100"><td class="p-2 font-mono">${escapeHtml(c.accession_no)}</td><td class="p-2 font-mono">${escapeHtml(c.barcode)}</td><td class="p-2">${escapeHtml(c.location || book.shelf_location || "—")}</td><td class="p-2 font-semibold ${String(c.status).toLowerCase() === "available" ? "text-emerald-700" : "text-amber-700"}">${escapeHtml(c.status)}</td></tr>`).join("")}</tbody>
-        </table></div>` : `<p class="text-xs text-slate-500">No physical copies registered for this title.</p>`}
-      </div>
     `;
 
-    body.querySelector("#btn-reserve-copy").addEventListener("click", () => reserveBook(book.id));
-    body.querySelector("#btn-save-reading-list").addEventListener("click", () => saveToReadingList(book.id));
+    body.querySelector("#btn-reserve-copy")?.addEventListener("click", () => reserveBook(book.id));
+    body.querySelector("#btn-save-reading-list")?.addEventListener("click", () => saveToReadingList(book.id));
     body.querySelectorAll("[data-read-detail]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const res = allDigital.find((d) => d.id === btn.dataset.readDetail);
         if (res) window.LMSPdfReader.open(res);
       });
     });
-
-    document.getElementById("book-detail-modal").classList.remove("hidden");
+    const simGrid = body.querySelector("#similar-books-grid");
+    if (simGrid) wireBookAndDigitalButtons(simGrid);
   }
 
   async function reserveBook(bookId) {

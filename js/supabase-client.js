@@ -7,6 +7,7 @@ window.LMSApi = (() => {
   let currentSession = null;
   let currentProfile = null;
   let currentMember = null;
+  const MEMBER_SESSION_KEY = "dal_member_session";
 
   function getClient() {
     if (client) return client;
@@ -50,6 +51,22 @@ window.LMSApi = (() => {
         .eq("user_id", session.user.id)
         .maybeSingle();
       currentMember = member || null;
+    } else {
+      try {
+        const saved = JSON.parse(localStorage.getItem(MEMBER_SESSION_KEY) || "null");
+        if (saved?.member?.id) {
+          currentMember = saved.member;
+          currentProfile = {
+            id: saved.member.id,
+            email: saved.member.email || saved.member.membership_code,
+            full_name: saved.member.name_en || saved.member.membership_code,
+            role: "Member",
+            status: saved.member.status || "Active"
+          };
+        }
+      } catch {
+        localStorage.removeItem(MEMBER_SESSION_KEY);
+      }
     }
 
     return { session: currentSession, profile: currentProfile, member: currentMember };
@@ -65,15 +82,54 @@ window.LMSApi = (() => {
   }
 
   function isAuthenticated() {
-    return Boolean(currentSession?.user);
+    return Boolean(currentSession?.user || currentMember?.id);
   }
 
-  async function signIn(email, password) {
+  async function signIn(identifier, password) {
     const sb = getClient();
-    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    const idVal = String(identifier || "").trim();
+    if (!idVal || !password) throw new Error("Please enter your Email or Member ID and Password.");
+
+    // Member ID login (no @ sign)
+    if (!idVal.includes("@")) {
+      const { data: member, error } = await sb
+        .from("members")
+        .select("*")
+        .ilike("membership_code", idVal)
+        .maybeSingle();
+
+      if (error) throw new Error(`Login check failed: ${error.message}`);
+      if (!member) throw new Error("Member ID not found. Please check your card ID.");
+      if (String(member.status || "Active").toLowerCase() !== "active") {
+        throw new Error(`This member account is currently ${member.status}. Contact the library desk.`);
+      }
+      if (!member.login_password) {
+        throw new Error("No password is set for this Member ID yet. Please ask the library desk to generate one.");
+      }
+      if (String(member.login_password) !== String(password)) {
+        throw new Error("Incorrect password for this Member ID.");
+      }
+
+      const safeMember = { ...member };
+      delete safeMember.login_password;
+      localStorage.setItem(MEMBER_SESSION_KEY, JSON.stringify({ member: safeMember, signed_in_at: new Date().toISOString() }));
+      currentSession = null;
+      currentMember = safeMember;
+      currentProfile = {
+        id: safeMember.id,
+        email: safeMember.email || safeMember.membership_code,
+        full_name: safeMember.name_en || safeMember.membership_code,
+        role: "Member",
+        status: safeMember.status || "Active"
+      };
+      return { member: safeMember, mode: "member_id" };
+    }
+
+    // Standard Supabase Auth email login (staff or linked accounts)
+    localStorage.removeItem(MEMBER_SESSION_KEY);
+    const { data, error } = await sb.auth.signInWithPassword({ email: idVal, password });
     if (error) throw error;
     await loadAuthContext();
-    await logAudit("AUTH_LOGIN", currentProfile?.email || email, "User signed in");
     return data;
   }
 
@@ -110,11 +166,11 @@ window.LMSApi = (() => {
   }
 
   async function signOut() {
+    localStorage.removeItem(MEMBER_SESSION_KEY);
     const sb = getClient();
-    if (currentProfile?.email) {
-      await logAudit("AUTH_LOGOUT", currentProfile.email, "User signed out").catch(() => {});
+    if (currentSession?.user) {
+      await sb.auth.signOut().catch(() => {});
     }
-    await sb.auth.signOut();
     currentSession = null;
     currentProfile = null;
     currentMember = null;
@@ -224,6 +280,7 @@ window.LMSApi = (() => {
     isStaff,
     isSuperAdmin,
     isAuthenticated,
+    isMemberIdSession: () => Boolean(!currentSession?.user && currentMember?.id),
     signIn,
     signUp,
     signOut,

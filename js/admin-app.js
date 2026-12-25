@@ -19,12 +19,12 @@
     librarian: {
       dashboard: true, catalog: true, copies: true, digital: true,
       circulation: true, members: true, acquisitions: false, announcements: true,
-      reports: false, recycle: false, audit: false, settings: false
+      reports: false, recycle: false, settings: false
     },
     admin: {
       dashboard: true, catalog: true, copies: true, digital: true,
       circulation: true, members: true, acquisitions: true, announcements: true,
-      reports: true, recycle: true, audit: false, settings: false
+      reports: true, recycle: true, settings: false
     }
   };
 
@@ -131,6 +131,15 @@
     ]);
 
     state = { books, copies, digital, members, txns, reservations, fines, announcements, acquisitions, deleted, logs, settings };
+    const logoWrap = document.getElementById("admin-sidebar-logo");
+    if (logoWrap) {
+      const logoUrl = window.LMSUtils.safeUrl(settings?.logo_url);
+      if (logoUrl) {
+        logoWrap.innerHTML = `<img src="${escapeHtml(logoUrl)}" alt="Library Logo" class="w-full h-full object-cover bg-white"/>`;
+      } else {
+        logoWrap.innerHTML = `<i data-lucide="book-open" class="w-4 h-4"></i>`;
+      }
+    }
     applySidebarPermissions();
     renderTab();
   }
@@ -171,7 +180,6 @@
       reports: "Reports, Exports & Backups",
       recycle: "Soft-Delete Recycle Bin",
       permissions: "Staff Role Permissions (Super Admin)",
-      audit: "System Audit Logs",
       settings: "Library Settings"
     };
     document.getElementById("admin-page-title").textContent = titles[activeTab] || activeTab;
@@ -205,10 +213,16 @@
       case "announcements": renderAnnouncements(container); break;
       case "reports": renderReports(container); break;
       case "recycle": renderRecycleBin(container); break;
-      case "audit": renderAuditLogs(container); break;
       case "settings": renderSettings(container); break;
     }
     window.lucide?.createIcons();
+  }
+
+  function generate6CharPassword() {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let pw = "";
+    for (let i = 0; i < 6; i++) pw += chars[Math.floor(Math.random() * chars.length)];
+    return pw;
   }
 
   function renderDashboard(el) {
@@ -248,20 +262,20 @@
         </div>
       </div>
 
-      <!-- 8 KPI Metric Cards -->
+      <!-- KPI Metric Cards -->
       <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
         ${kpi("Active Titles", activeBooks.length, "book-marked", "bg-navy-50", "text-navy-900")}
         ${kpi("Physical Copies", state.copies.length, "barcode", "bg-slate-100", "text-slate-800")}
         ${kpi("Available Copies", availableCopies.length, "check-circle-2", "bg-emerald-50", "text-emerald-700")}
         ${kpi("Active Loans", activeLoans.length, "book-open", "bg-gold-100", "text-gold-600")}
+        ${kpi("Books on Hold", state.reservations.filter((r) => ["pending", "ready", "held"].includes(String(r.status || "").toLowerCase())).length, "bookmark", "bg-purple-50", "text-purple-700")}
         ${kpi("Overdue Loans", overdueLoans.length, "alert-triangle", "bg-rose-50", "text-rose-700")}
         ${kpi("Digital E-Books", state.digital.length, "file-text", "bg-indigo-50", "text-indigo-700")}
-        ${kpi("Registered Members", state.members.length, "users", "bg-sky-50", "text-sky-700")}
-        ${kpi("Unpaid Fines", formatCurrency(unpaidFines, state.settings.khr_rate).usd, "wallet", "bg-amber-50", "text-amber-700")}
+        ${kpi("Total Members", state.members.length, "users", "bg-sky-50", "text-sky-700")}
       </div>
 
-      <!-- Analytics Charts -->
-      <div class="grid lg:grid-cols-12 gap-6 mb-6">
+      <!-- Inventory Status, Book Holds & Attention Needed -->
+      <div class="grid lg:grid-cols-12 gap-6">
         <div class="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
           <div class="flex items-center justify-between mb-4">
             <h3 class="font-display font-bold text-base text-navy-900">Physical Inventory Status</h3>
@@ -269,55 +283,41 @@
           </div>
           <div class="max-h-64 flex justify-center"><canvas id="chart-copies"></canvas></div>
         </div>
-        <div class="lg:col-span-7 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-          <div class="flex items-center justify-between mb-4">
-            <h3 class="font-display font-bold text-base text-navy-900">Catalog Distribution by Category</h3>
-            <span class="text-[11px] font-medium text-slate-500">Top 7 subjects</span>
-          </div>
-          <canvas id="chart-cats" height="175"></canvas>
-        </div>
-      </div>
-
-      <!-- Recent Borrowing Activity & Overdue Alerts -->
-      <div class="grid lg:grid-cols-12 gap-6">
-        <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-            <h3 class="font-display font-bold text-base text-navy-900">Recent Borrowing Transactions</h3>
-            <button type="button" data-quick-tab="circulation" class="text-xs font-semibold text-navy-900 hover:text-gold-600">Manage All →</button>
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-xs">
-              <thead class="bg-slate-50 text-slate-600 border-b"><tr><th class="p-3 text-left">Txn</th><th class="p-3 text-left">Member</th><th class="p-3 text-left">Due Date</th><th class="p-3 text-left">Status</th></tr></thead>
-              <tbody>
-                ${state.txns.slice(0, 6).map((t) => {
-                  const mem = state.members.find((m) => m.id === t.member_id);
-                  const isBorrowed = String(t.status).toLowerCase() === "borrowed";
-                  return `<tr class="border-t border-slate-100 hover:bg-slate-50">
-                    <td class="p-3 font-mono font-semibold">${escapeHtml(t.txn_code)}</td>
-                    <td class="p-3 font-medium text-navy-900">${escapeHtml(mem?.name_en || "Member")}</td>
-                    <td class="p-3">${formatDate(t.due_date)}</td>
-                    <td class="p-3"><span class="px-2.5 py-0.5 rounded-full font-semibold ${isBorrowed ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}">${escapeHtml(t.status)}</span></td>
-                  </tr>`;
-                }).join("") || `<tr><td colspan="4" class="p-6 text-center text-slate-500">No borrowing activity recorded yet.</td></tr>`}
-              </tbody>
-            </table>
-          </div>
-        </div>
 
         <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-display font-bold text-base text-navy-900">Books on Hold</h3>
+            <button type="button" data-quick-tab="circulation" class="text-xs font-semibold text-navy-900 hover:text-gold-600">Manage →</button>
+          </div>
+          <div class="space-y-2 text-xs max-h-64 overflow-y-auto">
+            ${state.reservations.filter((r) => ["pending", "ready", "held"].includes(String(r.status || "").toLowerCase())).slice(0, 6).map((r) => {
+              const bk = state.books.find((b) => b.id === r.book_id);
+              const mem = state.members.find((m) => m.id === r.member_id);
+              return `<div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="font-bold text-navy-900 truncate">${escapeHtml(bk?.title || "Book")}</div>
+                  <div class="text-[11px] text-slate-500 truncate">${escapeHtml(mem?.name_en || "Member")} · ${formatDate(r.request_date)}</div>
+                </div>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 shrink-0">${escapeHtml(r.status)}</span>
+              </div>`;
+            }).join("") || `<p class="text-slate-500 py-4 text-center">No books currently on hold.</p>`}
+          </div>
+        </div>
+
+        <div class="lg:col-span-3 bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
           <h3 class="font-display font-bold text-base text-navy-900 mb-3">Attention Needed</h3>
           <div class="space-y-2.5 text-xs">
             <div class="p-3 rounded-xl ${overdueLoans.length ? "bg-rose-50 border border-rose-200 text-rose-800" : "bg-emerald-50 border border-emerald-200 text-emerald-800"}">
               <div class="font-bold">${overdueLoans.length} Overdue Loan${overdueLoans.length === 1 ? "" : "s"}</div>
-              <div class="mt-0.5 opacity-85">${overdueLoans.length ? "Follow up with borrowers in Circulation." : "All borrowed books are within due dates."}</div>
+              <div class="mt-0.5 opacity-85">${overdueLoans.length ? "Follow up in Circulation." : "All loans are on time."}</div>
             </div>
             <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
-              <div class="font-bold">${state.reservations.filter((r) => String(r.status).toLowerCase() === "pending").length} Pending Reservation(s)</div>
-              <div class="mt-0.5 opacity-85">Review holds and prepare books for pickup.</div>
+              <div class="font-bold">Unpaid Fines: ${formatCurrency(unpaidFines, state.settings.khr_rate).usd}</div>
+              <div class="mt-0.5 opacity-85">Outstanding fine balance.</div>
             </div>
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700">
               <div class="font-bold">${state.deleted.length} Item(s) in Recycle Bin</div>
-              <div class="mt-0.5 opacity-85">Soft-deleted records can be restored anytime.</div>
+              <div class="mt-0.5 opacity-85">Restorable anytime.</div>
             </div>
           </div>
         </div>
@@ -340,17 +340,6 @@
         options: { cutout: "66%", plugins: { legend: { position: "bottom" } } }
       }));
 
-      const catCounts = {};
-      activeBooks.forEach((b) => { const c = b.category || "Uncategorized"; catCounts[c] = (catCounts[c] || 0) + 1; });
-      const topCats = Object.entries(catCounts).sort((a, b) => b[1] - a[1]).slice(0, 7);
-      charts.push(new Chart(document.getElementById("chart-cats"), {
-        type: "bar",
-        data: {
-          labels: topCats.map((x) => x[0]),
-          datasets: [{ label: "Titles", data: topCats.map((x) => x[1]), backgroundColor: "#0f2942", hoverBackgroundColor: "#c59b27", borderRadius: 8 }]
-        },
-        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
-      }));
     }
   }
 
@@ -1016,7 +1005,7 @@
         const isActive = String(m.status || "Active").toLowerCase() === "active";
         return `<tr class="border-t border-slate-100 hover:bg-slate-50">
           <td class="p-3 font-mono font-semibold text-navy-900">${escapeHtml(m.membership_code)}${m.student_staff_id ? `<div class="text-[10px] text-slate-400">ID: ${escapeHtml(m.student_staff_id)}</div>` : ""}</td>
-          <td class="p-3 font-semibold">${escapeHtml(m.name_en)}${m.name_kh ? `<div class="text-[11px] font-normal text-slate-500">${escapeHtml(m.name_kh)}</div>` : ""}</td>
+          <td class="p-3 font-semibold"><button type="button" data-member-frame="${escapeHtml(m.id)}" class="text-left text-navy-900 hover:text-gold-600 hover:underline font-bold transition">${escapeHtml(m.name_en)}</button>${m.name_kh ? `<div class="text-[11px] font-normal text-slate-500">${escapeHtml(m.name_kh)}</div>` : ""}</td>
           <td class="p-3">${escapeHtml(m.email || "—")}${m.phone ? `<div class="text-[10px] text-slate-400">${escapeHtml(m.phone)}</div>` : ""}</td>
           <td class="p-3">${escapeHtml(m.member_type || "Member")}</td>
           <td class="p-3"><span class="px-2 py-0.5 rounded-full font-semibold ${isActive ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}">${escapeHtml(m.status || "Active")}</span></td>
@@ -1028,6 +1017,76 @@
           </td>
         </tr>`;
       }).join("") : `<tr><td colspan="6" class="p-6 text-center text-slate-500">No matching members found.</td></tr>`;
+
+      tbody.querySelectorAll("[data-member-frame]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const m = state.members.find((x) => x.id === btn.dataset.memberFrame);
+          if (!m) return;
+          const mTxns = state.txns.filter((t) => t.member_id === m.id);
+          const mResvs = state.reservations.filter((r) => r.member_id === m.id);
+          const mFines = state.fines.filter((f) => f.member_id === m.id);
+          const isSuper = api.isSuperAdmin();
+          const activeLoansCount = mTxns.filter((t) => String(t.status).toLowerCase() === "borrowed").length;
+          const unpaidTotal = mFines.filter((f) => String(f.status).toLowerCase() !== "paid")
+            .reduce((s, f) => s + Number(f.amount_usd || 0) - Number(f.paid_usd || 0), 0);
+
+          openModal(`Member Profile Frame — ${m.name_en}`, `
+            <div class="space-y-4 text-xs">
+              <div class="bg-gradient-to-r from-navy-950 to-navy-800 text-white rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <div class="text-[10px] uppercase tracking-widest text-gold-400 font-bold">${escapeHtml(m.member_type || "Member")} · ${escapeHtml(m.status || "Active")}</div>
+                  <div class="font-display text-xl font-bold mt-0.5">${escapeHtml(m.name_en)}</div>
+                  ${m.name_kh ? `<div class="text-sm text-slate-200">${escapeHtml(m.name_kh)}</div>` : ""}
+                  <div class="font-mono text-xs text-gold-300 mt-1">Member ID: ${escapeHtml(m.membership_code)}</div>
+                </div>
+                <div class="grid grid-cols-3 gap-2 text-center">
+                  <div class="bg-white/10 rounded-xl px-3 py-2"><div class="text-base font-extrabold">${activeLoansCount}</div><div class="text-[10px] text-slate-300">Active</div></div>
+                  <div class="bg-white/10 rounded-xl px-3 py-2"><div class="text-base font-extrabold">${mResvs.length}</div><div class="text-[10px] text-slate-300">Holds</div></div>
+                  <div class="bg-white/10 rounded-xl px-3 py-2"><div class="text-base font-extrabold">${formatCurrency(unpaidTotal, state.settings.khr_rate).usd}</div><div class="text-[10px] text-slate-300">Fines</div></div>
+                </div>
+              </div>
+
+              <div class="grid sm:grid-cols-2 gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <div><span class="text-slate-500">Student / Staff ID:</span> <strong class="font-mono">${escapeHtml(m.student_staff_id || "—")}</strong></div>
+                <div><span class="text-slate-500">Email:</span> <strong>${escapeHtml(m.email || "—")}</strong></div>
+                <div><span class="text-slate-500">Phone:</span> <strong>${escapeHtml(m.phone || "—")}</strong></div>
+                <div><span class="text-slate-500">Login Password:</span> <strong class="font-mono">${isSuper ? escapeHtml(m.login_password || "Not set") : (m.login_password ? "•••••• (Super Admin only)" : "Not set")}</strong></div>
+              </div>
+
+              <div class="flex flex-wrap gap-2">
+                <button type="button" id="mf-edit" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold">Edit Member${isSuper ? " & Password" : ""}</button>
+                <button type="button" id="mf-card" class="px-3.5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold">View / Print Card</button>
+                <button type="button" id="mf-del" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold ml-auto">Delete Member</button>
+              </div>
+
+              <div>
+                <h4 class="font-bold text-navy-900 mb-2">Borrowing &amp; Loan History (${mTxns.length})</h4>
+                ${mTxns.length ? `<div class="max-h-48 overflow-y-auto border rounded-xl"><table class="w-full"><thead class="bg-slate-50 sticky top-0"><tr><th class="p-2 text-left">Txn</th><th class="p-2 text-left">Book</th><th class="p-2 text-left">Due</th><th class="p-2 text-left">Status</th></tr></thead><tbody>
+                  ${mTxns.map((t) => {
+                    const bk = state.books.find((b) => b.id === t.book_id);
+                    return `<tr class="border-t"><td class="p-2 font-mono">${escapeHtml(t.txn_code)}</td><td class="p-2">${escapeHtml(bk?.title || "Book")}</td><td class="p-2">${formatDate(t.due_date)}</td><td class="p-2 font-semibold">${escapeHtml(t.status)}</td></tr>`;
+                  }).join("")}
+                </tbody></table></div>` : `<p class="text-slate-500">No borrowing history yet.</p>`}
+              </div>
+
+              <div class="grid sm:grid-cols-2 gap-3">
+                <div class="p-3 rounded-xl bg-slate-50 border"><strong>Reservations / Holds (${mResvs.length})</strong><div class="mt-1 text-slate-600">${mResvs.length ? mResvs.map((r) => `${escapeHtml(state.books.find((b) => b.id === r.book_id)?.title || "Book")} — ${escapeHtml(r.status)}`).join("<br/>") : "None"}</div></div>
+                <div class="p-3 rounded-xl bg-slate-50 border"><strong>Fines (${mFines.length})</strong><div class="mt-1 text-slate-600">${mFines.length ? mFines.map((f) => `${formatCurrency(f.amount_usd, state.settings.khr_rate).usd} (${escapeHtml(f.status)})`).join("<br/>") : "None"}</div></div>
+              </div>
+            </div>
+          `);
+
+          document.getElementById("mf-edit")?.addEventListener("click", () => {
+            tbody.querySelector(`[data-member-edit="${m.id}"]`)?.click();
+          });
+          document.getElementById("mf-card")?.addEventListener("click", () => {
+            tbody.querySelector(`[data-member-card="${m.id}"]`)?.click();
+          });
+          document.getElementById("mf-del")?.addEventListener("click", () => {
+            tbody.querySelector(`[data-del-member="${m.id}"]`)?.click();
+          });
+        });
+      });
 
       tbody.querySelectorAll("[data-member-edit]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -1043,15 +1102,23 @@
               <div><label class="font-semibold">Member Type</label><select name="member_type" class="w-full mt-1 px-3 py-2 border rounded-lg">
                 ${["Student", "Faculty", "Staff", "General Reader"].map((t) => `<option ${m.member_type === t ? "selected" : ""}>${t}</option>`).join("")}
               </select></div>
-              <div class="sm:col-span-2"><label class="font-semibold">Account Status</label><select name="status" class="w-full mt-1 px-3 py-2 border rounded-lg">
+              <div><label class="font-semibold">Account Status</label><select name="status" class="w-full mt-1 px-3 py-2 border rounded-lg">
                 ${["Active", "Suspended", "Inactive"].map((s) => `<option ${(m.status || "Active") === s ? "selected" : ""}>${s}</option>`).join("")}
               </select></div>
+              <div>
+                <label class="font-semibold">Login Password ${api.isSuperAdmin() ? "" : `<span class="text-[10px] text-amber-700 font-normal">(Super Admin only)</span>`}</label>
+                ${api.isSuperAdmin()
+                  ? `<input name="login_password" value="${escapeHtml(m.login_password || "")}" placeholder="6-char password" class="w-full mt-1 px-3 py-2 border rounded-lg font-mono font-bold"/>`
+                  : `<input value="${escapeHtml(m.login_password ? "••••••" : "Not set")}" disabled class="w-full mt-1 px-3 py-2 border rounded-lg font-mono bg-slate-100 text-slate-500 cursor-not-allowed"/>`
+                }
+              </div>
               <div class="sm:col-span-2 pt-2"><button type="submit" class="w-full py-2.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-semibold">Save Member Changes</button></div>
             </form>
           `);
           document.getElementById("edit-member-form").addEventListener("submit", async (e) => {
             e.preventDefault();
             const payload = Object.fromEntries(new FormData(e.target).entries());
+            if (!api.isSuperAdmin()) delete payload.login_password;
             const { error } = await api.getClient().from("members").update(payload).eq("id", m.id);
             if (error) { showToast(error.message, "error"); return; }
             await api.logAudit("MEMBER_UPDATE", m.membership_code, payload.name_en);
@@ -1134,28 +1201,64 @@
     renderRows();
 
     el.querySelector("#btn-add-member").addEventListener("click", () => {
-      openModal("Register Library Member", `
+      const randCode = String(Math.floor(100000 + Math.random() * 900000));
+      const autoMemberId = `DAL-M-${randCode}`;
+      const autoPassword = generate6CharPassword();
+      openModal("Add New Member (Auto-Generated Login)", `
         <form id="new-member-form" class="grid sm:grid-cols-2 gap-3 text-xs">
-          <input name="name_en" required placeholder="Full Name (English) *" class="px-3 py-2 border rounded-lg"/>
-          <input name="name_kh" placeholder="Full Name (Khmer)" class="px-3 py-2 border rounded-lg"/>
-          <input name="student_staff_id" placeholder="Student / Staff ID Card" class="px-3 py-2 border rounded-lg font-mono"/>
-          <input name="email" type="email" placeholder="Email" class="px-3 py-2 border rounded-lg"/>
-          <input name="phone" placeholder="Phone" class="px-3 py-2 border rounded-lg"/>
-          <select name="member_type" class="px-3 py-2 border rounded-lg"><option>Student</option><option>Faculty</option><option>Staff</option><option>General Reader</option></select>
-          <button type="submit" class="sm:col-span-2 py-2.5 rounded-lg bg-navy-900 text-white font-semibold">Create Member</button>
+          <div class="sm:col-span-2 p-3 rounded-xl bg-gold-100/80 border border-gold-500/30 text-navy-900">
+            <strong>System-Generated Member Login:</strong> A unique Member ID and password are ready below. You can print or copy the slip right after saving.
+          </div>
+          <div><label class="font-semibold">Auto Member ID *</label><input name="membership_code" required value="${autoMemberId}" class="w-full mt-1 px-3 py-2 border rounded-lg font-mono font-bold bg-slate-50"/></div>
+          <div><label class="font-semibold">Auto Login Password (6 chars) *</label><input name="login_password" required value="${autoPassword}" ${api.isSuperAdmin() ? "" : "readonly"} class="w-full mt-1 px-3 py-2 border rounded-lg font-mono font-bold bg-slate-50"/></div>
+          <div><label class="font-semibold">Full Name (English) *</label><input name="name_en" required placeholder="Full Name (English)" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
+          <div><label class="font-semibold">Full Name (Khmer)</label><input name="name_kh" placeholder="Full Name (Khmer)" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
+          <div><label class="font-semibold">Student / Staff ID Card</label><input name="student_staff_id" placeholder="Optional ID card number" class="w-full mt-1 px-3 py-2 border rounded-lg font-mono"/></div>
+          <div><label class="font-semibold">Member Type</label><select name="member_type" class="w-full mt-1 px-3 py-2 border rounded-lg"><option>Student</option><option>Faculty</option><option>Staff</option><option>General Reader</option></select></div>
+          <div><label class="font-semibold">Email (optional)</label><input name="email" type="email" placeholder="Optional email" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
+          <div><label class="font-semibold">Phone (optional)</label><input name="phone" placeholder="Phone number" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
+          <button type="submit" class="sm:col-span-2 py-2.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white font-semibold mt-1">Create Member &amp; Show Login Slip</button>
         </form>
       `);
       document.getElementById("new-member-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const payload = Object.fromEntries(new FormData(e.target).entries());
-        payload.membership_code = `DAL-M-${String(Date.now()).slice(-6)}`;
         payload.status = "Active";
         const { error } = await api.getClient().from("members").insert(payload);
-        if (error) { showToast(error.message, "error"); return; }
-        await api.logAudit("MEMBER_CREATE", payload.membership_code, payload.name_en);
-        showToast("Member registered.", "success");
-        closeModal();
+        if (error) {
+          showToast(error.message.includes("login_password")
+            ? "Missing column login_password. Please run sql/005_v9_member_login_and_logo.sql in Supabase first."
+            : error.message, "error");
+          return;
+        }
         await loadAllData();
+        openModal("Member Login Credential Slip", `
+          <div class="printable-area space-y-4 text-xs">
+            <div class="bg-navy-900 text-white rounded-2xl p-6 space-y-3">
+              <div class="text-[11px] uppercase tracking-widest text-gold-400 font-bold">Digital Angkor Library — Member Login</div>
+              <div class="text-lg font-bold">${escapeHtml(payload.name_en)}</div>
+              <div class="grid grid-cols-2 gap-3 pt-2 border-t border-white/15">
+                <div>
+                  <div class="text-[10px] text-slate-300 uppercase">Member ID (Username)</div>
+                  <div class="text-base font-mono font-extrabold text-gold-300 mt-0.5">${escapeHtml(payload.membership_code)}</div>
+                </div>
+                <div>
+                  <div class="text-[10px] text-slate-300 uppercase">Password</div>
+                  <div class="text-base font-mono font-extrabold text-white mt-0.5">${escapeHtml(payload.login_password)}</div>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-300 pt-1">Use this Member ID and password on the public library website under <strong>Sign In</strong>.</p>
+            </div>
+            <div class="flex flex-wrap gap-2 no-print">
+              <button type="button" id="copy-cred-btn" class="flex-1 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-950 font-bold">Copy Login Details</button>
+              <button type="button" onclick="window.print()" class="flex-1 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold">Print Slip</button>
+            </div>
+          </div>
+        `);
+        document.getElementById("copy-cred-btn")?.addEventListener("click", () => {
+          const text = `Digital Angkor Library Login\nName: ${payload.name_en}\nMember ID: ${payload.membership_code}\nPassword: ${payload.login_password}`;
+          navigator.clipboard?.writeText(text).then(() => showToast("Login details copied!", "success"));
+        });
       });
     });
   }
@@ -1168,20 +1271,77 @@
       </div>
       <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto">
         <table class="w-full text-xs">
-          <thead class="bg-slate-50 border-b"><tr><th class="p-3 text-left">Ref No</th><th class="p-3 text-left">Type</th><th class="p-3 text-left">Supplier / Donor</th><th class="p-3 text-left">Qty</th><th class="p-3 text-left">Cost (USD)</th><th class="p-3 text-left">Date</th></tr></thead>
+          <thead class="bg-slate-50 border-b"><tr><th class="p-3 text-left">Ref No</th><th class="p-3 text-left">Type</th><th class="p-3 text-left">Supplier / Donor</th><th class="p-3 text-left">Qty</th><th class="p-3 text-left">Cost (USD)</th><th class="p-3 text-left">Date</th><th class="p-3 text-right">Actions</th></tr></thead>
           <tbody>
-            ${state.acquisitions.map((a) => `<tr class="border-t">
+            ${state.acquisitions.length ? state.acquisitions.map((a) => `<tr class="border-t hover:bg-slate-50">
               <td class="p-3 font-mono">${escapeHtml(a.ref_no)}</td>
               <td class="p-3 font-semibold">${escapeHtml(a.acquisition_type)}</td>
               <td class="p-3">${escapeHtml(a.supplier_name || a.donor_name || "—")}</td>
               <td class="p-3">${Number(a.quantity || 0)}</td>
               <td class="p-3">${formatCurrency(a.total_cost_usd, state.settings.khr_rate).usd}</td>
               <td class="p-3">${formatDate(a.acquired_date)}</td>
-            </tr>`).join("")}
+              <td class="p-3 text-right whitespace-nowrap space-x-1">
+                <button type="button" data-edit-acq="${escapeHtml(a.id)}" class="px-2 py-1 rounded bg-sky-50 text-sky-700 hover:bg-sky-100 font-semibold">Edit</button>
+                <button type="button" data-del-acq="${escapeHtml(a.id)}" class="px-2 py-1 rounded bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold">Delete</button>
+              </td>
+            </tr>`).join("") : `<tr><td colspan="7" class="p-6 text-center text-slate-500">No acquisition or donation records yet.</td></tr>`}
           </tbody>
         </table>
       </div>
     `;
+
+    el.querySelectorAll("[data-edit-acq]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const a = state.acquisitions.find((x) => x.id === btn.dataset.editAcq);
+        if (!a) return;
+        openModal(`Edit Record — ${a.ref_no}`, `
+          <form id="edit-acq-form" class="space-y-3 text-xs">
+            <select name="acquisition_type" class="w-full px-3 py-2 border rounded-lg">
+              ${["Purchase", "Donation", "Exchange"].map((t) => `<option ${a.acquisition_type === t ? "selected" : ""}>${t}</option>`).join("")}
+            </select>
+            <input name="supplier_name" value="${escapeHtml(a.supplier_name || a.donor_name || "")}" placeholder="Supplier or Donor Name" required class="w-full px-3 py-2 border rounded-lg"/>
+            <input name="invoice_no" value="${escapeHtml(a.invoice_no || "")}" placeholder="Invoice / Receipt No (optional)" class="w-full px-3 py-2 border rounded-lg"/>
+            <div class="grid grid-cols-2 gap-3">
+              <input name="quantity" type="number" min="1" value="${Number(a.quantity || 1)}" class="w-full px-3 py-2 border rounded-lg"/>
+              <input name="total_cost_usd" type="number" step="0.01" min="0" value="${Number(a.total_cost_usd || 0)}" class="w-full px-3 py-2 border rounded-lg"/>
+            </div>
+            <textarea name="notes" rows="2" placeholder="Notes" class="w-full px-3 py-2 border rounded-lg">${escapeHtml(a.notes || "")}</textarea>
+            <button type="submit" class="w-full py-2.5 rounded-lg bg-navy-900 text-white font-semibold">Save Changes</button>
+          </form>
+        `);
+        document.getElementById("edit-acq-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const type = fd.get("acquisition_type");
+          const payload = {
+            acquisition_type: type,
+            supplier_name: type === "Donation" ? null : fd.get("supplier_name"),
+            donor_name: type === "Donation" ? fd.get("supplier_name") : null,
+            invoice_no: fd.get("invoice_no") || null,
+            quantity: Number(fd.get("quantity") || 1),
+            total_cost_usd: Number(fd.get("total_cost_usd") || 0),
+            notes: fd.get("notes") || null
+          };
+          const { error } = await api.getClient().from("acquisitions").update(payload).eq("id", a.id);
+          if (error) { showToast(error.message, "error"); return; }
+          showToast("Acquisition record updated.", "success");
+          closeModal();
+          await loadAllData();
+        });
+      });
+    });
+
+    el.querySelectorAll("[data-del-acq]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const a = state.acquisitions.find((x) => x.id === btn.dataset.delAcq);
+        if (!a || !confirm(`Move record "${a.ref_no}" to Recycle Bin?`)) return;
+        try {
+          await api.softDelete("acquisitions", a, "Deleted acquisition record");
+          showToast("Record moved to Recycle Bin.", "success");
+          await loadAllData();
+        } catch (err) { showToast(err.message, "error"); }
+      });
+    });
 
     el.querySelector("#btn-add-acq").addEventListener("click", () => {
       openModal("Record Acquisition or Donation", `
@@ -1228,34 +1388,67 @@
       </div>
       <div class="space-y-3">
         ${state.announcements.length ? state.announcements.map((a) => `<div class="bg-white p-4 rounded-2xl border border-slate-200 flex items-start justify-between gap-4">
-          <div>
-            <div class="font-bold text-sm text-navy-900">${escapeHtml(a.title)}</div>
-            ${a.title_kh ? `<div class="text-xs text-slate-500 mt-0.5">${escapeHtml(a.title_kh)}</div>` : ""}
-            <p class="text-xs text-slate-600 mt-1">${escapeHtml(a.body)}</p>
-            <div class="text-[11px] text-slate-400 mt-1.5">Published: ${formatDate(a.published_date)}</div>
+          <div class="flex items-start gap-4 min-w-0">
+            ${a.poster_url ? `<img src="${escapeHtml(window.LMSUtils.safeUrl(a.poster_url))}" alt="Poster" class="w-24 h-28 object-cover rounded-xl border border-slate-200 shrink-0 bg-slate-100"/>` : ""}
+            <div class="min-w-0">
+              <div class="font-bold text-sm text-navy-900">${escapeHtml(a.title)}</div>
+              ${a.title_kh ? `<div class="text-xs text-slate-500 mt-0.5">${escapeHtml(a.title_kh)}</div>` : ""}
+              <p class="text-xs text-slate-600 mt-1">${escapeHtml(a.body)}</p>
+              <div class="text-[11px] text-slate-400 mt-1.5">Published: ${formatDate(a.published_date)}${a.poster_url ? " · Includes Poster" : ""}</div>
+            </div>
           </div>
-          <button type="button" data-del-ann="${escapeHtml(a.id)}" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold shrink-0">Delete</button>
+          <div class="flex gap-1.5 shrink-0">
+            <button type="button" data-edit-ann="${escapeHtml(a.id)}" class="px-3 py-1.5 rounded-lg bg-sky-50 text-sky-700 hover:bg-sky-100 text-xs font-semibold">Edit</button>
+            <button type="button" data-del-ann="${escapeHtml(a.id)}" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold">Delete</button>
+          </div>
         </div>`).join("") : `<div class="text-sm text-slate-500 bg-white p-6 rounded-xl border">No announcements posted yet.</div>`}
       </div>
     `;
     el.querySelector("#btn-add-ann").addEventListener("click", () => {
       openModal("Post Announcement", `
         <form id="ann-form" class="space-y-3 text-xs">
-          <input name="title" required placeholder="Title (English)" class="w-full px-3 py-2 border rounded-lg"/>
-          <input name="title_kh" placeholder="Title (Khmer)" class="w-full px-3 py-2 border rounded-lg"/>
-          <textarea name="body" required rows="3" placeholder="Announcement text" class="w-full px-3 py-2 border rounded-lg"></textarea>
+          <div><label class="font-semibold">Title (English) *</label><input name="title" required placeholder="Announcement title" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
+          <div><label class="font-semibold">Title (Khmer)</label><input name="title_kh" placeholder="Optional Khmer title" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
+          <div><label class="font-semibold">Poster Image URL (optional)</label><input name="poster_url" type="url" placeholder="https://example.com/poster.jpg" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
+          <div><label class="font-semibold">Announcement Text *</label><textarea name="body" required rows="3" placeholder="Announcement message" class="w-full mt-1 px-3 py-2 border rounded-lg"></textarea></div>
           <button type="submit" class="w-full py-2.5 rounded-lg bg-navy-900 text-white font-semibold">Publish</button>
         </form>
       `);
       document.getElementById("ann-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const payload = Object.fromEntries(new FormData(e.target).entries());
+        payload.poster_url = payload.poster_url?.trim() || null;
         payload.published_date = new Date().toISOString().slice(0, 10);
         const { error } = await api.getClient().from("announcements").insert(payload);
         if (error) { showToast(error.message, "error"); return; }
         showToast("Announcement published.", "success");
         closeModal();
         await loadAllData();
+      });
+    });
+    el.querySelectorAll("[data-edit-ann]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const a = state.announcements.find((x) => x.id === btn.dataset.editAnn);
+        if (!a) return;
+        openModal("Edit Announcement", `
+          <form id="edit-ann-form" class="space-y-3 text-xs">
+            <div><label class="font-semibold">Title (English) *</label><input name="title" required value="${escapeHtml(a.title || "")}" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
+            <div><label class="font-semibold">Title (Khmer)</label><input name="title_kh" value="${escapeHtml(a.title_kh || "")}" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
+            <div><label class="font-semibold">Poster Image URL (optional)</label><input name="poster_url" type="url" value="${escapeHtml(a.poster_url || "")}" placeholder="https://example.com/poster.jpg" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
+            <div><label class="font-semibold">Announcement Text *</label><textarea name="body" required rows="3" class="w-full mt-1 px-3 py-2 border rounded-lg">${escapeHtml(a.body || "")}</textarea></div>
+            <button type="submit" class="w-full py-2.5 rounded-lg bg-navy-900 text-white font-semibold">Save Changes</button>
+          </form>
+        `);
+        document.getElementById("edit-ann-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const payload = Object.fromEntries(new FormData(e.target).entries());
+          payload.poster_url = payload.poster_url?.trim() || null;
+          const { error } = await api.getClient().from("announcements").update(payload).eq("id", a.id);
+          if (error) { showToast(error.message, "error"); return; }
+          showToast("Announcement updated.", "success");
+          closeModal();
+          await loadAllData();
+        });
       });
     });
     el.querySelectorAll("[data-del-ann]").forEach((btn) => {
@@ -1296,11 +1489,24 @@
         </button>
       </div>
     `;
-    el.querySelector("#exp-catalog").addEventListener("click", () => exportCsv("dal-catalog.csv", state.books));
-    el.querySelector("#exp-copies").addEventListener("click", () => exportCsv("dal-inventory.csv", state.copies));
-    el.querySelector("#exp-loans").addEventListener("click", () => exportCsv("dal-circulation.csv", state.txns));
-    el.querySelector("#exp-members").addEventListener("click", () => exportCsv("dal-members.csv", state.members));
+    el.querySelector("#exp-catalog").addEventListener("click", () => {
+      if (!confirm(`Download Catalog Report (CSV) — ${state.books.length} records?`)) return;
+      exportCsv("dal-catalog.csv", state.books);
+    });
+    el.querySelector("#exp-copies").addEventListener("click", () => {
+      if (!confirm(`Download Physical Inventory (CSV) — ${state.copies.length} records?`)) return;
+      exportCsv("dal-inventory.csv", state.copies);
+    });
+    el.querySelector("#exp-loans").addEventListener("click", () => {
+      if (!confirm(`Download Circulation Log (CSV) — ${state.txns.length} transactions?`)) return;
+      exportCsv("dal-circulation.csv", state.txns);
+    });
+    el.querySelector("#exp-members").addEventListener("click", () => {
+      if (!confirm(`Download Members Directory (CSV) — ${state.members.length} members?`)) return;
+      exportCsv("dal-members.csv", state.members);
+    });
     el.querySelector("#exp-backup").addEventListener("click", async () => {
+      if (!confirm("Download Full JSON Database Backup now?")) return;
       const dateStr = new Date().toISOString().slice(0, 10);
       const snapshot = { exported_at: new Date().toISOString(), ...state };
       downloadFile(`digital-angkor-backup-${dateStr}.json`, JSON.stringify(snapshot, null, 2), "application/json");
@@ -1315,18 +1521,25 @@
   }
 
   function renderRecycleBin(el) {
+    const canPermDelete = api.isSuperAdmin();
     el.innerHTML = `
-      <p class="text-xs text-slate-600 mb-4">Soft-deleted records are safely stored here. Restoring returns the record to its original table.</p>
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <p class="text-xs text-slate-600">Soft-deleted records are safely stored here. ${canPermDelete ? "Super Administrators can restore or permanently delete records." : "Restoring returns the record to its original table."}</p>
+        ${canPermDelete && state.deleted.length ? `<button type="button" id="btn-clear-bin" class="px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold">Clear All Recycle Bin (${state.deleted.length})</button>` : ""}
+      </div>
       <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto">
         <table class="w-full text-xs">
-          <thead class="bg-slate-50 border-b"><tr><th class="p-3 text-left">Table</th><th class="p-3 text-left">Record</th><th class="p-3 text-left">Deleted By</th><th class="p-3 text-left">Deleted At</th><th class="p-3 text-right">Restore</th></tr></thead>
+          <thead class="bg-slate-50 border-b"><tr><th class="p-3 text-left">Table</th><th class="p-3 text-left">Record</th><th class="p-3 text-left">Deleted By</th><th class="p-3 text-left">Deleted At</th><th class="p-3 text-right">Actions</th></tr></thead>
           <tbody>
-            ${state.deleted.length ? state.deleted.map((r) => `<tr class="border-t">
+            ${state.deleted.length ? state.deleted.map((r) => `<tr class="border-t hover:bg-slate-50">
               <td class="p-3 font-mono">${escapeHtml(r.source_table)}</td>
               <td class="p-3 font-semibold">${escapeHtml(r.record_label || r.original_id)}</td>
               <td class="p-3">${escapeHtml(r.deleted_by || "—")}</td>
               <td class="p-3">${formatDate(r.deleted_at, true)}</td>
-              <td class="p-3 text-right"><button type="button" data-restore-id="${escapeHtml(r.id)}" class="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold">Restore</button></td>
+              <td class="p-3 text-right whitespace-nowrap space-x-1">
+                <button type="button" data-restore-id="${escapeHtml(r.id)}" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Restore</button>
+                ${canPermDelete ? `<button type="button" data-perm-del-id="${escapeHtml(r.id)}" class="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white font-semibold">Delete Permanently</button>` : ""}
+              </td>
             </tr>`).join("") : `<tr><td colspan="5" class="p-6 text-center text-slate-500">Recycle Bin is empty.</td></tr>`}
           </tbody>
         </table>
@@ -1344,13 +1557,38 @@
             await sb.from(rec.source_table).upsert(rec.snapshot);
           }
           await sb.from("deleted_records").delete().eq("id", rec.id);
-          await api.logAudit("RESTORE", `${rec.source_table}:${rec.original_id}`, rec.record_label || "");
           showToast("Record restored successfully.", "success");
           await loadAllData();
         } catch (err) {
           showToast(err.message, "error");
         }
       });
+    });
+    el.querySelectorAll("[data-perm-del-id]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const rec = state.deleted.find((x) => x.id === btn.dataset.permDelId);
+        if (!rec || !confirm(`Permanently delete "${rec.record_label || rec.original_id}"? This CANNOT be undone.`)) return;
+        try {
+          const { error } = await api.getClient().from("deleted_records").delete().eq("id", rec.id);
+          if (error) throw error;
+          showToast("Record permanently deleted.", "success");
+          await loadAllData();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+    });
+    el.querySelector("#btn-clear-bin")?.addEventListener("click", async () => {
+      if (!confirm(`Permanently delete ALL ${state.deleted.length} records in the Recycle Bin? This CANNOT be undone.`)) return;
+      try {
+        const ids = state.deleted.map((r) => r.id);
+        const { error } = await api.getClient().from("deleted_records").delete().in("id", ids);
+        if (error) throw error;
+        showToast("Recycle Bin permanently cleared.", "success");
+        await loadAllData();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
     });
   }
 
@@ -1381,42 +1619,70 @@
     const s = state.settings || {};
     const defs = window.LMSI18n.getDefaults();
     const curOv = (s.ui_overrides && typeof s.ui_overrides === "object") ? s.ui_overrides : { en: {}, kh: {} };
-    const uiKeys = [
-      ["brand", "Library Name (Header)"],
-      ["tagline", "Library Tagline"],
-      ["nav_home", "Nav: Home"],
-      ["nav_explore", "Nav: Explore Books"],
-      ["nav_physical", "Nav: Physical Collection"],
-      ["nav_digital", "Nav: Digital Collection"],
-      ["nav_categories", "Nav: Categories"],
-      ["nav_contact", "Nav: Contact"],
-      ["nav_login", "Nav: Login / Register"],
-      ["nav_portal", "Nav: My Library"],
-      ["nav_admin", "Nav: Admin Center"],
-      ["hero_badge", "Hero Badge"],
-      ["hero_title", "Hero Main Title"],
-      ["hero_sub", "Hero Subtitle"],
-      ["search_placeholder", "Search Placeholder"],
-      ["search_btn", "Search Button"],
-      ["stat_titles", "Stat: Catalog Titles"],
-      ["stat_copies", "Stat: Physical Copies"],
-      ["stat_ebooks", "Stat: Digital E-Books"],
-      ["stat_members", "Stat: Active Members"],
-      ["sec_announcements", "Heading: Announcements"],
-      ["sec_featured", "Heading: Featured Books"],
-      ["sec_new_arrivals", "Heading: New Arrivals"],
-      ["sec_digital", "Heading: Digital E-Books"],
-      ["sec_contact", "Heading: Hours & Contact"],
-      ["btn_details", "Button: View Details"],
-      ["btn_read", "Button: Read Online"],
-      ["footer_rights", "Footer Copyright Line"]
+    const uiGroups = [
+      {
+        title: "Header & Navigation",
+        keys: [
+          ["brand", "Library Name (Header)"],
+          ["tagline", "Library Tagline"],
+          ["nav_home", "Nav: Home"],
+          ["nav_explore", "Nav: Explore Books"],
+          ["nav_physical", "Nav: Physical Collection"],
+          ["nav_digital", "Nav: Digital Collection"],
+          ["nav_categories", "Nav: Categories"],
+          ["nav_contact", "Nav: Contact"],
+          ["nav_login", "Nav: Sign In"],
+          ["nav_portal", "Nav: My Library"],
+          ["nav_admin", "Nav: Admin Center"]
+        ]
+      },
+      {
+        title: "Hero & Search",
+        keys: [
+          ["hero_badge", "Hero Badge"],
+          ["hero_title", "Hero Main Title"],
+          ["hero_sub", "Hero Subtitle"],
+          ["search_placeholder", "Search Placeholder"],
+          ["search_btn", "Search Button"],
+          ["stat_titles", "Stat: Catalog Titles"],
+          ["stat_copies", "Stat: Physical Copies"],
+          ["stat_ebooks", "Stat: Digital E-Books"]
+        ]
+      },
+      {
+        title: "Homepage Sections",
+        keys: [
+          ["sec_announcements", "Heading: Announcements"],
+          ["sec_featured", "Heading: Featured Books"],
+          ["sec_new_arrivals", "Heading: New Arrivals"],
+          ["sec_digital", "Heading: Digital E-Books"],
+          ["sec_contact", "Heading: Hours & Contact"]
+        ]
+      },
+      {
+        title: "Buttons & Footer",
+        keys: [
+          ["btn_details", "Button: View Details"],
+          ["btn_read", "Button: Read Online"],
+          ["footer_rights", "Footer Copyright Line"]
+        ]
+      }
     ];
 
     el.innerHTML = `
       <form id="settings-form" class="space-y-6 max-w-5xl text-xs">
         <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-          <h3 class="font-display font-bold text-base text-navy-900 mb-4">1. Library Identity &amp; Contact</h3>
+          <h3 class="font-display font-bold text-base text-navy-900 mb-4">1. Library Identity, Logo &amp; Contact</h3>
           <div class="grid sm:grid-cols-2 gap-3.5">
+            <div class="sm:col-span-2 flex flex-col sm:flex-row sm:items-center gap-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="w-14 h-14 rounded-xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                ${s.logo_url ? `<img src="${escapeHtml(window.LMSUtils.safeUrl(s.logo_url))}" alt="Logo Preview" class="w-full h-full object-contain"/>` : `<span class="text-[10px] text-slate-400">No logo</span>`}
+              </div>
+              <div class="flex-1">
+                <label class="font-semibold text-navy-900">Website Logo URL (displayed in Header &amp; Admin Sidebar)</label>
+                <input name="logo_url" type="url" value="${escapeHtml(s.logo_url || "")}" placeholder="https://example.com/your-logo.png" class="w-full mt-1 px-3 py-2 border rounded-xl bg-white"/>
+              </div>
+            </div>
             <div><label class="font-semibold">Library Name (English)</label><input name="library_name_en" value="${escapeHtml(s.library_name_en || defs.en.brand)}" class="w-full mt-1 px-3 py-2 border rounded-xl"/></div>
             <div><label class="font-semibold">Library Name (Khmer)</label><input name="library_name_kh" value="${escapeHtml(s.library_name_kh || defs.kh.brand)}" class="w-full mt-1 px-3 py-2 border rounded-xl"/></div>
             <div><label class="font-semibold">Tagline (English)</label><input name="tagline_en" value="${escapeHtml(s.tagline_en || defs.en.tagline)}" class="w-full mt-1 px-3 py-2 border rounded-xl"/></div>
@@ -1442,15 +1708,26 @@
           </div>
         </div>
 
-        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-          <h3 class="font-display font-bold text-base text-navy-900 mb-1">3. Full Public Interface Text Editor (EN &amp; KH)</h3>
-          <p class="text-slate-500 mb-4">Rename every navigation link, hero text, stat label, section heading, button, and footer message across the public website.</p>
-          <div class="space-y-2.5">
-            ${uiKeys.map(([key, label]) => `
-              <div class="grid md:grid-cols-12 gap-2 items-center border-b border-slate-100 pb-2.5">
-                <div class="md:col-span-3 font-semibold text-navy-900">${escapeHtml(label)}</div>
-                <input data-ui-lang="en" data-ui-key="${escapeHtml(key)}" value="${escapeHtml(curOv.en?.[key] || defs.en[key] || "")}" class="md:col-span-5 px-3 py-1.5 border rounded-lg" placeholder="English"/>
-                <input data-ui-lang="kh" data-ui-key="${escapeHtml(key)}" value="${escapeHtml(curOv.kh?.[key] || defs.kh[key] || "")}" class="md:col-span-4 px-3 py-1.5 border rounded-lg" placeholder="Khmer"/>
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-5">
+          <div>
+            <h3 class="font-display font-bold text-base text-navy-900">3. Full Public Interface Text Editor (EN &amp; KH)</h3>
+            <p class="text-slate-500 mt-0.5">Organized by page area so you can quickly customize English and Khmer labels.</p>
+          </div>
+          <div class="grid lg:grid-cols-2 gap-4">
+            ${uiGroups.map((g) => `
+              <div class="rounded-xl border border-slate-200 overflow-hidden bg-slate-50/40">
+                <div class="px-4 py-2.5 bg-navy-900 text-white font-bold text-xs">${escapeHtml(g.title)}</div>
+                <div class="p-3.5 space-y-2.5">
+                  ${g.keys.map(([key, label]) => `
+                    <div class="space-y-1 border-b border-slate-100 last:border-0 pb-2 last:pb-0">
+                      <div class="font-semibold text-navy-900 text-[11px]">${escapeHtml(label)}</div>
+                      <div class="grid sm:grid-cols-2 gap-1.5">
+                        <input data-ui-lang="en" data-ui-key="${escapeHtml(key)}" value="${escapeHtml(curOv.en?.[key] || defs.en[key] || "")}" class="px-2.5 py-1.5 border rounded-lg bg-white" placeholder="English"/>
+                        <input data-ui-lang="kh" data-ui-key="${escapeHtml(key)}" value="${escapeHtml(curOv.kh?.[key] || defs.kh[key] || "")}" class="px-2.5 py-1.5 border rounded-lg bg-white" placeholder="Khmer"/>
+                      </div>
+                    </div>
+                  `).join("")}
+                </div>
               </div>
             `).join("")}
           </div>
@@ -1499,7 +1776,6 @@
       ["announcements", "Announcements"],
       ["reports", "Reports & Backups"],
       ["recycle", "Recycle Bin"],
-      ["audit", "System Audit Logs"],
       ["settings", "Settings & Interface CMS"]
     ];
 
@@ -1541,7 +1817,10 @@
         </div>
 
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-          <h3 class="font-display font-bold text-base text-navy-900 mb-3">Manage Staff &amp; User Roles (${staffList.length})</h3>
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <h3 class="font-display font-bold text-base text-navy-900">Manage Staff &amp; User Roles (${staffList.length})</h3>
+            <button type="button" id="btn-enroll-staff" class="px-4 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold">+ Enroll Staff</button>
+          </div>
           <div class="overflow-x-auto">
             <table class="w-full border border-slate-200">
               <thead class="bg-slate-50 border-b text-slate-700">
@@ -1553,11 +1832,12 @@
                     <td class="p-3 font-semibold">${escapeHtml(u.full_name || "User")}</td>
                     <td class="p-3">${escapeHtml(u.email || "—")}</td>
                     <td class="p-3"><span class="px-2 py-0.5 rounded-full bg-navy-50 text-navy-900 font-semibold">${escapeHtml(u.role || "Member")}</span></td>
-                    <td class="p-3 text-right">
+                    <td class="p-3 text-right whitespace-nowrap">
                       <select data-user-role="${escapeHtml(u.id)}" class="px-2 py-1 border rounded-lg bg-white">
                         ${["Super Administrator", "Admin", "Librarian", "Member"].map((r) => `<option ${(u.role || "Member") === r ? "selected" : ""}>${r}</option>`).join("")}
                       </select>
                       <button type="button" data-save-role="${escapeHtml(u.id)}" class="ml-1 px-2.5 py-1 rounded-lg bg-gold-500 text-navy-950 font-bold">Save</button>
+                      ${u.id !== api.getProfile()?.id ? `<button type="button" data-del-staff="${escapeHtml(u.id)}" class="ml-1 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 font-bold">Delete</button>` : `<span class="ml-1 text-[10px] text-slate-400 font-semibold">(You)</span>`}
                     </td>
                   </tr>
                 `).join("")}
@@ -1593,6 +1873,98 @@
         await api.logAudit("USER_ROLE_CHANGE", uid, `Changed role to ${newRole}`);
         showToast(`Role updated to ${newRole}.`, "success");
         renderPermissions(el);
+      });
+    });
+
+    el.querySelector("#btn-enroll-staff")?.addEventListener("click", () => {
+      const autoPw = generate6CharPassword();
+      openModal("Enroll New Staff Account", `
+        <form id="enroll-staff-form" class="space-y-3 text-xs">
+          <div class="p-3 rounded-xl bg-gold-100/80 border border-gold-500/30 text-navy-900">
+            Creates a new Supabase Auth staff account without signing you out, assigns their role, and displays a login slip.
+          </div>
+          <div><label class="font-semibold">Full Name *</label><input name="full_name" required placeholder="Staff full name" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
+          <div><label class="font-semibold">Email Address *</label><input name="email" type="email" required placeholder="staff@library.edu.kh" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
+          <div><label class="font-semibold">Role *</label><select name="role" class="w-full mt-1 px-3 py-2 border rounded-lg">
+            <option>Librarian</option><option>Admin</option><option>Super Administrator</option><option>Member</option>
+          </select></div>
+          <div><label class="font-semibold">Auto-Generated Password (6 chars) *</label><input name="password" required value="${autoPw}" class="w-full mt-1 px-3 py-2 border rounded-lg font-mono font-bold bg-slate-50"/></div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold">Enroll Staff &amp; Show Login Slip</button>
+        </form>
+      `);
+      document.getElementById("enroll-staff-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const payload = Object.fromEntries(new FormData(e.target).entries());
+        try {
+          // Use temporary non-persisting client so Super Admin stays signed in
+          const cfg = window.LMS_CONFIG || {};
+          const tempClient = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
+            auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+          });
+          const { data, error } = await tempClient.auth.signUp({
+            email: payload.email.trim(),
+            password: payload.password,
+            options: { data: { full_name: payload.full_name.trim() } }
+          });
+          if (error) throw error;
+          if (!data?.user?.id) throw new Error("Account creation did not return a user ID.");
+
+          const { error: profErr } = await api.getClient().from("profiles").upsert({
+            id: data.user.id,
+            email: payload.email.trim(),
+            full_name: payload.full_name.trim(),
+            role: payload.role,
+            status: "Active"
+          }, { onConflict: "id" });
+          if (profErr) throw profErr;
+
+          showToast(`Enrolled ${payload.full_name} as ${payload.role}!`, "success");
+          openModal("Staff Login Credential Slip", `
+            <div class="printable-area space-y-4 text-xs">
+              <div class="bg-navy-900 text-white rounded-2xl p-6 space-y-3">
+                <div class="text-[11px] uppercase tracking-widest text-gold-400 font-bold">Digital Angkor Library — Staff Account</div>
+                <div class="text-lg font-bold">${escapeHtml(payload.full_name)} (${escapeHtml(payload.role)})</div>
+                <div class="grid sm:grid-cols-2 gap-3 pt-2 border-t border-white/15">
+                  <div>
+                    <div class="text-[10px] text-slate-300 uppercase">Email (Username)</div>
+                    <div class="text-sm font-mono font-bold text-gold-300 mt-0.5 break-all">${escapeHtml(payload.email)}</div>
+                  </div>
+                  <div>
+                    <div class="text-[10px] text-slate-300 uppercase">Password</div>
+                    <div class="text-base font-mono font-extrabold text-white mt-0.5">${escapeHtml(payload.password)}</div>
+                  </div>
+                </div>
+                <p class="text-[11px] text-slate-300 pt-1">Staff can sign in at <strong>admin.html</strong>. If email confirmation is ON in Supabase Auth, verify the email first.</p>
+              </div>
+              <div class="flex flex-wrap gap-2 no-print">
+                <button type="button" id="copy-staff-cred" class="flex-1 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-navy-950 font-bold">Copy Credentials</button>
+                <button type="button" onclick="window.print()" class="flex-1 py-2.5 rounded-xl bg-navy-900 hover:bg-navy-800 text-white font-bold">Print Slip</button>
+              </div>
+            </div>
+          `);
+          document.getElementById("copy-staff-cred")?.addEventListener("click", () => {
+            const text = `Digital Angkor Library Staff Login\nName: ${payload.full_name}\nRole: ${payload.role}\nEmail: ${payload.email}\nPassword: ${payload.password}`;
+            navigator.clipboard?.writeText(text).then(() => showToast("Credentials copied!", "success"));
+          });
+          renderPermissions(el);
+        } catch (err) {
+          showToast(err.message || "Enrollment failed.", "error");
+        }
+      });
+    });
+
+    el.querySelectorAll("[data-del-staff]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const uid = btn.dataset.delStaff;
+        const userRec = staffList.find((x) => x.id === uid);
+        if (!userRec || !confirm(`Move staff/user "${userRec.full_name || userRec.email}" to Recycle Bin?`)) return;
+        try {
+          await api.softDelete("profiles", userRec, "Deleted by Super Administrator");
+          showToast("User profile moved to Recycle Bin.", "success");
+          renderPermissions(el);
+        } catch (err) {
+          showToast(err.message, "error");
+        }
       });
     });
   }
