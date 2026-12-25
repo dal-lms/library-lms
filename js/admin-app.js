@@ -858,7 +858,7 @@
           <div><label class="font-semibold">Title *</label><input name="title" required class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
           <div class="grid sm:grid-cols-2 gap-3">
             <div><label class="font-semibold">Category</label><input name="category" placeholder="E-Book" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>
-            <div><label class="font-semibold">Access Level</label><select name="access_level" class="w-full mt-1 px-3 py-2 border rounded-lg"><option>Public</option><option>Register Member</option><option>Faculty</option><option>Admin Only</option></select></div>
+            <div><label class="font-semibold">Access Level</label><select name="access_level" class="w-full mt-1 px-3 py-2 border rounded-lg"><option>Public</option><option>Register Member</option><option>Faculty</option></select></div>
           </div>
           <div><label class="font-semibold">Link to Catalog Book (optional)</label>
             <select name="book_id" class="w-full mt-1 px-3 py-2 border rounded-lg">
@@ -944,7 +944,7 @@
       btn.addEventListener("click", () => {
         const d = state.digital.find((x) => x.id === btn.dataset.editDigital);
         if (!d) return;
-        const accessOptions = ["Public", "Register Member", "Faculty", "Admin Only"];
+        const accessOptions = ["Public", "Register Member", "Faculty"];
         openModal(`Edit Digital E-Book — ${d.title}`, `
           <form id="edit-digital-form" class="space-y-3 text-xs">
             <div><label class="font-semibold">Title *</label><input name="title" required value="${escapeHtml(d.title || "")}" class="w-full mt-1 px-3 py-2 border rounded-lg"/></div>

@@ -198,7 +198,7 @@
 
     allBooks = booksRes.data || [];
     allCopies = copiesRes.data || [];
-    allDigital = (digitalRes.data || []).filter((d) => !d.archived && (api.canAccessDigital ? api.canAccessDigital(d) : String(d.access_level || "Public").toLowerCase() === "public"));
+    allDigital = (digitalRes.data || []).filter((d) => !d.archived);
 
     document.getElementById("stat-titles").textContent = allBooks.length.toLocaleString();
     document.getElementById("stat-copies").textContent = allCopies.length.toLocaleString();
@@ -322,18 +322,19 @@
     const level = String(d.access_level || "Public").trim();
     const levelLow = level.toLowerCase();
     const isPublic = levelLow === "public";
-    const isStaffOnly = levelLow === "admin only" || levelLow === "private";
-    const canAccess = api.canAccessDigital ? api.canAccessDigital(d) : (isPublic || (api.isAuthenticated() && !isStaffOnly));
+    const isFaculty = levelLow === "faculty";
+    const isStaffOnly = isFaculty;
+    const canAccess = api.canAccessDigital ? api.canAccessDigital(d) : isPublic;
 
     let actionBtn = "";
     if (canAccess) {
       actionBtn = `<button type="button" data-read-digital="${escapeHtml(d.id)}" class="px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-xs font-semibold">${i18n.t("btn_read")}</button>`;
-    } else if (isStaffOnly) {
-      actionBtn = `<span class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold">Admin Only</span>`;
     } else if (!api.isAuthenticated()) {
       actionBtn = `<button type="button" data-prompt-login class="px-3 py-1.5 rounded-lg bg-gold-100 text-navy-900 border border-gold-500/40 text-xs font-semibold">Sign in to Read</button>`;
+    } else if (isFaculty) {
+      actionBtn = `<span class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold">Faculty Only</span>`;
     } else {
-      actionBtn = `<span class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold">${escapeHtml(level)} Only</span>`;
+      actionBtn = `<button type="button" data-prompt-login class="px-3 py-1.5 rounded-lg bg-gold-100 text-navy-900 border border-gold-500/40 text-xs font-semibold">Sign in to Read</button>`;
     }
 
     const linkedBook = d.book_id ? allBooks.find((b) => b.id === d.book_id) : null;

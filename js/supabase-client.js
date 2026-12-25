@@ -227,14 +227,18 @@ window.LMSApi = (() => {
     if (!resource) return false;
     const level = String(resource.access_level || "Public").trim().toLowerCase();
     if (level === "public") return true;
-    if (isStaff()) return true;
-    if (level === "private" || level === "admin only") return false;
-    if (level === "register member" || level === "registered member" || level === "members only" || level === "member" || level === "restricted") {
-      return isAuthenticated();
-    }
-    // Faculty or specific member_type
+    if (isStaff()) return true; // Librarian, Admin, Super Administrator always have access
+    if (!isAuthenticated()) return false;
+
     const mType = String(currentMember?.member_type || "").trim().toLowerCase();
-    return isAuthenticated() && mType === level;
+    if (level === "faculty") {
+      return mType === "faculty";
+    }
+    if (level === "register member" || level === "registered member" || level === "members only" || level === "member") {
+      const allowedTypes = ["student", "faculty", "staff", "alumni", "general reader", "researcher"];
+      return !mType || allowedTypes.includes(mType);
+    }
+    return isAuthenticated();
   }
 
   async function resolveResourceUrl(resource) {
